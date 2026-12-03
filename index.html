@@ -390,7 +390,7 @@
   </style>
 
   <!-- 층수 스타일보다 뒤에 둔다 — .floor-toolbar 같은 조정 규칙이 이겨야 하기 때문 -->
-  <link rel="stylesheet" href="style.css?v=20261125-audit-fix" />
+  <link rel="stylesheet" href="style.css?v=20261203-report-btn" />
 </head>
 
 <body>
@@ -540,6 +540,7 @@
     <div id="incident-bar" class="incident-bar" tabindex="-1" hidden>
       <span>⚠ 의심 장면 <b id="incident-count">0</b>건 — 사람 판정이 틀렸을 수 있는 순간의 화면을 모아 두었습니다</span>
       <button class="secondary" id="incident-dl">내려받기</button>
+      <a class="btn-link secondary" id="incident-report" href="https://forms.gle/mzBCYSYAVo1Q6Gv19" target="_blank" rel="noopener noreferrer">오류 제보</a>
       <button class="secondary" id="incident-clear">지우기</button>
       <details id="incident-details"><summary>저장된 장면 보기</summary><ul id="incident-list"></ul></details>
     </div>
@@ -944,7 +945,10 @@
 <div data-tab-panel="help" hidden>
 <main>
   <section class="card">
-    <div class="card-head"><h2>도움말</h2></div>
+    <div class="card-head">
+      <h2>도움말</h2>
+      <a class="btn-link primary" id="help-report-btn" href="https://forms.gle/mzBCYSYAVo1Q6Gv19" target="_blank" rel="noopener noreferrer">오류 제보</a>
+    </div>
     <p class="guide-text">버망호 도우미의 모든 설명이 여기 모여 있습니다. 보고 싶은 곳을 누르세요.</p>
     <div class="help-index">
       <button data-help-go="help-tabs">탭 구성</button>

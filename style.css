@@ -85,8 +85,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 input[type="text"] { flex: 1; height: 36px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: rgba(13, 16, 22, 0.82); color: var(--text-primary); font-family: inherit; font-size: 13px; transition: border-color .2s; }
 input[type="text"]::placeholder { color: var(--text-dim); }
 input[type="text"]:focus { outline: none; border-color: var(--accent-blue); }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; background: var(--bg-sunken); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; transition: background .2s, border-color .2s, color .2s, opacity .2s; }
-button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
+button, .btn-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; background: var(--bg-sunken); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none; transition: background .2s, border-color .2s, color .2s, opacity .2s; }
+button:hover:not(:disabled), .btn-link:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
 button:disabled { opacity: 0.42; cursor: not-allowed; }
 .primary { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
 .primary:hover:not(:disabled) { background: var(--accent-indigo); border-color: var(--accent-indigo); color: #fff; }
@@ -101,7 +101,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 /* 카드 헤더(제목 + 우측 버튼) */
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
 .card-head h2 { margin: 0; border-bottom: 0; padding-bottom: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); }
-.card-head button { height: 30px; padding: 0 11px; font-size: 12px; }
+.card-head button, .card-head .btn-link { height: 30px; padding: 0 11px; font-size: 12px; }
 #more-cols-btn { white-space: nowrap; }
 
 /* 테이블 안 인라인 소형 버튼 (보류 / 봇 지정 / 삭제) */
@@ -340,7 +340,7 @@ input:checked + .slider:before { transform: translateX(14px); }
 .incident-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid #78350f; color: #fcd34d; font-size: 12px; }
 .incident-bar[hidden] { display: none; }
 .incident-bar span { flex: 1 1 200px; }
-.incident-bar button { height: 28px; padding: 0 10px; font-size: 12px; }
+.incident-bar button, .incident-bar .btn-link { height: 28px; padding: 0 10px; font-size: 12px; }
 
 /* 명패 — 자동 인식으로 들어온 사람은 닉네임 대신 게임 안 명패를 보여준다 */
 .plate-thumb { height: 40px; width: auto; vertical-align: middle; border-radius: 5px; border: 1px solid #334155; background: #0f172a; }
@@ -1011,6 +1011,7 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 :root[data-theme="light"] header { background: rgba(248,250,252,.95); }
 :root[data-theme="light"] header h1 { background: none; color: #0e7490; }
 :root[data-theme="light"] button:hover,
+:root[data-theme="light"] .btn-link:hover,
 :root[data-theme="light"] .file-btn:hover { background: rgba(8,145,178,.08); }
 :root[data-theme="light"] button:disabled { opacity: 0.52; }
 :root[data-theme="light"] input[type="text"],
