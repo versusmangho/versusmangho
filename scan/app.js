@@ -12,6 +12,7 @@
     'use strict';
 
     const Reader = global.VMH.ScanReader;
+    const ScanStats = global.VMH.ScanStats;
     const Hub = global.VMH.CaptureHub;
     const sleep = global.VMH.ScreenCapture.sleep;
     const esc = global.VMH.escapeHtml;
@@ -78,6 +79,7 @@
         uploading: false,
         diffSort: { key: 'default', dir: 'asc' },
         diffFilter: { buttons: new Set(), patterns: new Set(), flags: new Set() },
+        showStats: false,
         exporting: false,
         exportMsg: '',
         exportTone: ''
@@ -96,9 +98,15 @@
             const rawCols = o.cols && typeof o.cols === 'object' ? o.cols : {};
             o.cols = {};
             DIFF_COL_OPTIONS.forEach(c => { o.cols[c.key] = rawCols[c.key] !== undefined ? !!rawCols[c.key] : true; });
+            o.statSections = ScanStats ? ScanStats.normalizeSections(o.statSections) : {};
             return o;
         }
-        catch { return Object.assign({}, OPT_DEFAULT, { cols: Object.assign({}, DEFAULT_COLS) }); }
+        catch {
+            return Object.assign({}, OPT_DEFAULT, {
+                cols: Object.assign({}, DEFAULT_COLS),
+                statSections: ScanStats ? ScanStats.normalizeSections(null) : {}
+            });
+        }
     }
     const showCol = (key) => !opts.cols || opts.cols[key] !== false;
     function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch { /* 이번 세션에만 */ } }
@@ -1180,6 +1188,7 @@
                 '<option value="' + o.key + '"' + (state.diffSort.key === o.key ? ' selected' : '') + '>' + o.label + '</option>'
             ).join('');
             const dirText = state.diffSort.dir === 'asc' ? '▲ 오름차순' : '▼ 내림차순';
+            const selectedFilteredUp = filteredUp.filter(r => !state.skip.has(r.key));
             html += '<div class="scan-diff-toolbar">' +
                 '<div class="scan-sort-ctl">' +
                 '<label for="scan-diff-sort">정렬</label>' +
@@ -1187,11 +1196,13 @@
                 '<button type="button" class="secondary scan-sort-dir" data-act="sort-dir" title="정렬 방향 바꾸기">' + dirText + '</button>' +
                 '</div>' +
                 '<div class="scan-export-ctl">' +
+                (ScanStats ? '<button type="button" class="secondary' + (state.showStats ? ' is-active' : '') + '" data-act="toggle-stats">' + (state.showStats ? '📊 통계 닫기' : '📊 통계 보기') + '</button>' : '') +
                 '<button type="button" class="secondary" data-act="export-png"' + (state.exporting || !filteredUp.length ? ' disabled' : '') + '>🖼 이미지 저장</button>' +
                 '<button type="button" class="secondary" data-act="export-copy"' + (state.exporting || !filteredUp.length ? ' disabled' : '') + '>📋 이미지 복사</button>' +
                 '</div></div>' +
                 diffFilterBarHtml(sortedUp, filteredUp.length) +
                 '<div id="scan-export-msg" class="scan-export-msg' + (state.exportTone ? ' ' + state.exportTone : '') + '" role="status"' + (state.exportMsg ? '' : ' hidden') + '>' + esc(state.exportMsg) + '</div>' +
+                (state.showStats && ScanStats ? ScanStats.renderPanelHtml(selectedFilteredUp, opts.statSections, statsContext(), state.exporting) : '') +
                 (filteredUp.length
                     ? '<table class="scan-diff-table">' + head(true) + '<tbody>' + filteredUp.map(r => rowHtml(r, true)).join('') + '</tbody></table>'
                     : '<p class="scan-empty">선택한 필터에 맞는 기록이 없습니다.</p>');
@@ -1263,6 +1274,7 @@
             const key = e.target.closest('tr').dataset.key;
             if (e.target.checked) state.skip.delete(key); else state.skip.add(key);
             const { up } = diffRows();
+            if (state.showStats) { renderDiff(); return; }
             const pickAll = $('scan-diff').querySelector('input[data-act="pick-all"]');
             if (pickAll) {
                 const selectable = filterDiffRows(up).filter(r => !(resultOf(r) || {}).ok);
@@ -1310,12 +1322,47 @@
                 saveOpts();
                 renderDiff();
             }
+        } else if (act === 'toggle-stats') {
+            state.showStats = !state.showStats;
+            renderDiff();
+        } else if (act === 'toggle-stat-sec') {
+            const k = btn.dataset.val;
+            if (opts.statSections && k in opts.statSections) {
+                opts.statSections[k] = !opts.statSections[k];
+                saveOpts();
+                renderDiff();
+            }
+        } else if (act === 'export-stats-png') {
+            exportStatsImage('download');
+        } else if (act === 'export-stats-copy') {
+            exportStatsImage('copy');
         } else if (act === 'refresh-after') {
             loadAfter(summaryButtonsFor(diffRows().up));
         } else if (act === 'export-png') {
             exportDiffImage('download');
         } else if (act === 'export-copy') {
             exportDiffImage('copy');
+        }
+    }
+
+    function statsContext() {
+        return {
+            dj: state.serverDj || opts.dj || 'DJ',
+            filterText: diffFilterSummaryText(),
+            songOf, patternMeta, rowTopRank, rowMetric, summaryCompareHtml, showCol
+        };
+    }
+
+    async function exportStatsImage(mode) {
+        if (state.exporting || !ScanStats) return;
+        const rows = filterDiffRows(sortDiffRows(diffRows().up)).filter(r => !state.skip.has(r.key));
+        state.exporting = true;
+        document.querySelectorAll('#scan-diff [data-act^="export-"]').forEach(b => { b.disabled = true; });
+        try {
+            await ScanStats.exportStatsImage(rows, opts.statSections, statsContext(), mode, setExportMsg);
+        } finally {
+            state.exporting = false;
+            renderDiff();
         }
     }
 

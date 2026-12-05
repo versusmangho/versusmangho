@@ -390,7 +390,7 @@
   </style>
 
   <!-- 층수 스타일보다 뒤에 둔다 — .floor-toolbar 같은 조정 규칙이 이겨야 하기 때문 -->
-  <link rel="stylesheet" href="style.css?v=20261205-scan-filter" />
+  <link rel="stylesheet" href="style.css?v=20261206-scan-stats" />
 </head>
 
 <body>
@@ -1093,7 +1093,7 @@
     <ol class="help-list">
       <li><b>스캔:</b> 인게임 컬렉션의 MUSIC DATA 첫 곡을 선택하고 <b>스캔 시작</b>을 누릅니다.</li>
       <li><b>검토:</b> 인식된 점수와 기록을 확인하고 올바른 항목을 선택합니다.</li>
-      <li><b>서버 비교:</b> V-ARCHIVE 기존 기록과 비교하여 갱신된 내역을 확인합니다. 버튼(4B~8B)·난이도(NM~SC)·조건(TOP50·MAX·NEW) 필터와 표시 항목 토글·정렬로 원하는 항목만 추린 뒤, 선택한 성과를 이미지로 저장하거나 클립보드에 복사할 수 있습니다.</li>
+      <li><b>서버 비교:</b> V-ARCHIVE 기존 기록과 비교하여 갱신된 내역을 확인합니다. 버튼(4B~8B)·난이도(NM~SC)·조건(TOP50·MAX·NEW) 필터와 표시 항목 토글·정렬로 원하는 항목만 추린 뒤, 성과 목록이나 <b>통계 보기</b>(원하는 통계 구역만 선택)를 이미지로 저장하거나 클립보드에 복사할 수 있습니다.</li>
       <li><b>업로드:</b> 대상 기록을 선택하고 <b>선택한 기록 올리기</b>를 누릅니다.</li>
     </ol>
 
@@ -1154,7 +1154,8 @@
 <!-- 성과 스캔 — 층수 측정기의 곡 DB(songDatabase)와 자켓 sig(sigTable)를 쓰므로 그 뒤에 -->
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="scan/reader.js?v=20261122-digits"></script>
-<script src="scan/app.js?v=20261205-scan-filter"></script>
+<script src="scan/stats.js?v=20261206-scan-stats"></script>
+<script src="scan/app.js?v=20261206-scan-stats"></script>
 
 <!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · scan/app.js(도우미 호출) 다음이어야 한다 -->
 <script src="auto-host.js?v=20261125-modular"></script>
