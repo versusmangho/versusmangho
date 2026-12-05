@@ -807,6 +807,43 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 .scan-export-msg { margin: 4px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .scan-export-msg.ok { color: #86efac; }
 .scan-export-msg.warn { color: var(--warn); }
+.scan-filter-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 8px 10px; margin: 6px 0 8px; border-radius: 10px;
+  background: var(--bg-sunken); border: 1px solid var(--border-color);
+}
+.scan-filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.scan-filter-label { font-size: 11px; font-weight: 700; color: var(--text-dim); margin-right: 2px; }
+.scan-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; padding: 0 8px; border-radius: 7px;
+  font-family: var(--font-num); font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  background: var(--bg-card); color: var(--text-secondary);
+  border: 1px solid var(--border-color); cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+}
+.scan-chip:hover { border-color: rgba(59, 130, 246, 0.5); color: var(--text-primary); }
+.scan-chip.is-empty { opacity: 0.42; }
+.scan-chip.is-empty:hover { opacity: 0.78; }
+.scan-chip-cnt { font-size: 10px; font-weight: 600; opacity: 0.72; }
+.scan-chip.active { background: rgba(59, 130, 246, 0.22); border-color: rgba(59, 130, 246, 0.65); color: #93c5fd; }
+.scan-chip-NM.active { background: #ca8a04; border-color: #eab308; color: #fff; }
+.scan-chip-HD.active { background: #ea580c; border-color: #f97316; color: #fff; }
+.scan-chip-MX.active { background: #dc2626; border-color: #ef4444; color: #fff; }
+.scan-chip-SC.active { background: #9333ea; border-color: #a855f7; color: #fff; }
+.scan-chip-flag.active { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
+.scan-filter-meta { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.scan-filter-count { font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+.scan-filter-reset { height: 24px; padding: 0 8px; font-size: 11px; }
+.scan-cols-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  padding: 6px 10px; margin: -2px 0 8px; border-radius: 10px;
+  background: var(--bg-sunken); border: 1px solid var(--border-color);
+}
+.scan-chip-col { font-family: var(--font); font-weight: 600; opacity: 0.55; }
+.scan-chip-col:hover { opacity: 0.85; }
+.scan-chip-col.active { opacity: 1; }
+.scan-chip-check { font-size: 10px; font-weight: 800; }
 .scan-diff-table { margin-top: 6px; }
 .scan-diff-table td, .scan-diff-table th { padding: 6px 8px; font-size: 13px; }
 .scan-diff-table th.sortable { padding-right: 22px; white-space: nowrap; }
@@ -1048,6 +1085,14 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 :root[data-theme="light"] .scan-top-badge { background: #fef9c3; color: #854d0e; border-color: #eab308; }
 :root[data-theme="light"] .scan-sum-btn { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
 :root[data-theme="light"] .scan-sum-grade.up { background: #dcfce7; color: #166534; }
+:root[data-theme="light"] .scan-chip { background: #ffffff; color: #475569; border-color: #cbd5e1; }
+:root[data-theme="light"] .scan-chip:hover { border-color: #3b82f6; color: #0f172a; }
+:root[data-theme="light"] .scan-chip.active { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+:root[data-theme="light"] .scan-chip-NM.active { background: #ca8a04; border-color: #a16207; color: #fff; }
+:root[data-theme="light"] .scan-chip-HD.active { background: #ea580c; border-color: #c2410c; color: #fff; }
+:root[data-theme="light"] .scan-chip-MX.active { background: #dc2626; border-color: #b91c1c; color: #fff; }
+:root[data-theme="light"] .scan-chip-SC.active { background: #9333ea; border-color: #7e22ce; color: #fff; }
+:root[data-theme="light"] .scan-chip-flag.active { background: #dcfce7; border-color: #22c55e; color: #166534; }
 :root[data-theme="light"] .auto-status { background: #e8eef7; color: var(--text-secondary); border-color: var(--border-color); }
 :root[data-theme="light"] .auto-status.live { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
 :root[data-theme="light"] .auto-status.hit { background: #f0fdf4; border-color: #86efac; color: #166534; }

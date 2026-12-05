@@ -18,7 +18,16 @@
     const $ = (id) => document.getElementById(id);
 
     const OPT_KEY = 'scanOptionsV1';
-    const OPT_DEFAULT = { dj: '', delay: 60, hold: 40, autoUpload: false };
+    const DIFF_COL_OPTIONS = [
+        { key: 'old', label: '이전 기록' },
+        { key: 'delta', label: '갱신폭' },
+        { key: 'top', label: 'TOP50' },
+        { key: 'rating', label: '티어포인트' },
+        { key: 'djpower', label: 'DJ파워' },
+        { key: 'result', label: '결과' }
+    ];
+    const DEFAULT_COLS = { old: true, delta: true, top: true, rating: true, djpower: true, result: true };
+    const OPT_DEFAULT = { dj: '', delay: 60, hold: 40, autoUpload: false, cols: DEFAULT_COLS };
     const COUNTDOWN_S = 5;
     const SCAN_FPS = 60;              // 스캔하는 동안만 공유 프레임률을 올린다 (평소 5) — 기다림 뒤에 받는 프레임이 ↓ 뒤 화면이도록
     const IDLE_FPS = 5;
@@ -68,6 +77,7 @@
         account: null,        // { userNo, token } — 옵션 탭에서 고른다 (기억해 두기를 켰을 때만 LocalStorage)
         uploading: false,
         diffSort: { key: 'default', dir: 'asc' },
+        diffFilter: { buttons: new Set(), patterns: new Set(), flags: new Set() },
         exporting: false,
         exportMsg: '',
         exportTone: ''
@@ -83,10 +93,14 @@
             o.hold = Number.isFinite(hold) ? Math.min(500, Math.max(10, Math.round(hold))) : OPT_DEFAULT.hold;
             o.dj = typeof o.dj === 'string' ? o.dj.trim() : '';
             o.autoUpload = !!o.autoUpload;
+            const rawCols = o.cols && typeof o.cols === 'object' ? o.cols : {};
+            o.cols = {};
+            DIFF_COL_OPTIONS.forEach(c => { o.cols[c.key] = rawCols[c.key] !== undefined ? !!rawCols[c.key] : true; });
             return o;
         }
-        catch { return Object.assign({}, OPT_DEFAULT); }
+        catch { return Object.assign({}, OPT_DEFAULT, { cols: Object.assign({}, DEFAULT_COLS) }); }
     }
+    const showCol = (key) => !opts.cols || opts.cols[key] !== false;
     function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch { /* 이번 세션에만 */ } }
     const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 
@@ -871,6 +885,8 @@
     }
     function summaryCompareHtml(rows, forExport = false) {
         if (!state.before) return '';
+        const showRating = showCol('rating'), showDj = showCol('djpower');
+        if (!showRating && !showDj) return '';
         const btns = summaryButtonsFor(rows);
         if (!btns.length) return '';
         const hasAnyAfter = !!(state.after && btns.some(b => state.after.summary[b]));
@@ -892,18 +908,20 @@
             return '<div class="scan-sum-item">' +
                 '<div class="scan-sum-btn">' + b + 'B</div>' +
                 '<div class="scan-sum-metrics">' +
-                    '<div class="scan-sum-row"><span class="scan-sum-label">티어포인트 합</span>' +
+                    (showRating ? '<div class="scan-sum-row"><span class="scan-sum-label">티어포인트 합</span>' +
                         '<span class="scan-sum-val">' + fmtSumDelta(bTier ? bTier.top50sum : null, aTier ? aTier.top50sum : null) + '</span>' + tierBadge +
-                    '</div>' +
-                    '<div class="scan-sum-row"><span class="scan-sum-label">DJ파워 합</span>' +
+                    '</div>' : '') +
+                    (showDj ? '<div class="scan-sum-row"><span class="scan-sum-label">DJ파워 합</span>' +
                         '<span class="scan-sum-val">' + fmtSumDelta(bDj ? bDj.djPowerSum : null, aDj ? aDj.djPowerSum : null) + '</span>' + djBadge +
-                    '</div>' +
+                    '</div>' : '') +
                 '</div>' +
             '</div>';
         }).join('');
         if (forExport) {
+            const metricTitle = showRating && showDj ? '현재 티어포인트 · DJ파워 합'
+                : showRating ? '현재 티어포인트 합' : '현재 DJ파워 합';
             return '<div class="scan-exp-summary">' +
-                '<div class="scan-exp-sum-title">' + (hasAnyAfter ? '업로드 전 · 후 비교' : '현재 티어포인트 · DJ파워 합') + '</div>' +
+                '<div class="scan-exp-sum-title">' + (hasAnyAfter ? '업로드 전 · 후 비교' : metricTitle) + '</div>' +
                 '<div class="scan-sum-grid">' + cards + '</div></div>';
         }
         const statusText = state.afterLoading ? '업로드 후 수치 불러오는 중…'
@@ -1012,6 +1030,87 @@
         }
         renderDiff();
     }
+    const DIFF_FLAG_OPTIONS = [
+        { key: 'top', label: 'TOP50' },
+        { key: 'max', label: 'MAX' },
+        { key: 'new', label: 'NEW' }
+    ];
+    function hasDiffFilter() {
+        const f = state.diffFilter;
+        return f.buttons.size > 0 || f.patterns.size > 0 || f.flags.size > 0;
+    }
+    function resetDiffFilter() {
+        state.diffFilter.buttons.clear();
+        state.diffFilter.patterns.clear();
+        state.diffFilter.flags.clear();
+    }
+    function filterDiffRows(rows) {
+        if (!hasDiffFilter()) return rows;
+        const { buttons, patterns, flags } = state.diffFilter;
+        return rows.filter(r => {
+            if (buttons.size && !buttons.has(r.cell.button)) return false;
+            if (patterns.size && !patterns.has(r.cell.pattern)) return false;
+            if (flags.has('top') && rowTopRank(r) === null) return false;
+            if (flags.has('max') && !r.max) return false;
+            if (flags.has('new') && r.old) return false;
+            return true;
+        });
+    }
+    function diffFilterSummaryText() {
+        const f = state.diffFilter;
+        const parts = [];
+        if (f.buttons.size) parts.push(Reader.BUTTONS.filter(b => f.buttons.has(b)).map(b => b + 'B').join('·'));
+        if (f.patterns.size) parts.push(Reader.PATTERNS.filter(p => f.patterns.has(p)).join('·'));
+        if (f.flags.size) parts.push(DIFF_FLAG_OPTIONS.filter(o => f.flags.has(o.key)).map(o => o.label).join('·'));
+        return parts.join(' / ');
+    }
+    function diffFilterBarHtml(allRows, filteredCount) {
+        const f = state.diffFilter;
+        const btnCounts = {}, patCounts = {}, flagCounts = { top: 0, max: 0, new: 0 };
+        allRows.forEach(r => {
+            btnCounts[r.cell.button] = (btnCounts[r.cell.button] || 0) + 1;
+            patCounts[r.cell.pattern] = (patCounts[r.cell.pattern] || 0) + 1;
+            if (rowTopRank(r) !== null) flagCounts.top++;
+            if (r.max) flagCounts.max++;
+            if (!r.old) flagCounts.new++;
+        });
+        const btnChips = Reader.BUTTONS.map(b => {
+            const active = f.buttons.has(b), cnt = btnCounts[b] || 0;
+            return '<button type="button" class="scan-chip' + (active ? ' active' : '') + (!cnt && !active ? ' is-empty' : '') +
+                '" data-act="filter-btn" data-val="' + b + '" aria-pressed="' + active + '">' + b + 'B' +
+                (cnt ? '<span class="scan-chip-cnt">' + cnt + '</span>' : '') + '</button>';
+        }).join('');
+        const patChips = Reader.PATTERNS.map(p => {
+            const active = f.patterns.has(p), cnt = patCounts[p] || 0;
+            return '<button type="button" class="scan-chip scan-chip-' + p + (active ? ' active' : '') + (!cnt && !active ? ' is-empty' : '') +
+                '" data-act="filter-pat" data-val="' + p + '" aria-pressed="' + active + '">' + p +
+                (cnt ? '<span class="scan-chip-cnt">' + cnt + '</span>' : '') + '</button>';
+        }).join('');
+        const flagChips = DIFF_FLAG_OPTIONS.map(o => {
+            const active = f.flags.has(o.key), cnt = flagCounts[o.key] || 0;
+            return '<button type="button" class="scan-chip scan-chip-flag' + (active ? ' active' : '') + (!cnt && !active ? ' is-empty' : '') +
+                '" data-act="filter-flag" data-val="' + o.key + '" aria-pressed="' + active + '">' + o.label +
+                (cnt ? '<span class="scan-chip-cnt">' + cnt + '</span>' : '') + '</button>';
+        }).join('');
+        const active = hasDiffFilter();
+        return '<div class="scan-filter-bar" role="group" aria-label="결과 필터">' +
+            '<div class="scan-filter-group"><span class="scan-filter-label">버튼</span>' + btnChips + '</div>' +
+            '<div class="scan-filter-group"><span class="scan-filter-label">난이도</span>' + patChips + '</div>' +
+            '<div class="scan-filter-group"><span class="scan-filter-label">조건</span>' + flagChips + '</div>' +
+            (active ? '<div class="scan-filter-meta"><span class="scan-filter-count">' + filteredCount + ' / ' + allRows.length + '건</span>' +
+                '<button type="button" class="secondary scan-filter-reset" data-act="filter-reset">초기화</button></div>' : '') +
+            '</div>' + diffColsBarHtml();
+    }
+    function diffColsBarHtml() {
+        const chips = DIFF_COL_OPTIONS.map(c => {
+            const on = showCol(c.key);
+            return '<button type="button" class="scan-chip scan-chip-col' + (on ? ' active' : '') +
+                '" data-act="toggle-col" data-val="' + c.key + '" aria-pressed="' + on + '">' +
+                '<span class="scan-chip-check">' + (on ? '✓' : '') + '</span>' + c.label + '</button>';
+        }).join('');
+        return '<div class="scan-cols-bar" role="group" aria-label="표시 항목">' +
+            '<span class="scan-filter-label">표시</span>' + chips + '</div>';
+    }
     function setExportMsg(text, tone = '') {
         state.exportMsg = text;
         state.exportTone = tone;
@@ -1036,41 +1135,46 @@
         if (!state.server) { box.innerHTML = ''; updateUploadBtn([]); return; }
         const { up, lower, conflicts } = diffRows();
         const sortedUp = sortDiffRows(up);
+        const filteredUp = filterDiffRows(sortedUp);
         const sortedLower = sortDiffRows(lower);
         $('scan-compare-note').textContent = state.serverDj + ' · 갱신 가능 ' + up.length + '개' + (lower.length ? ' · 낮게 읽힌 기록 ' + lower.length + '개 제외' : '')
             + (conflicts.size ? ' · 같은 곡의 기록이 다릅니다. 검토 목록에서 하나만 선택하세요 (' + conflicts.size + '개)' : '');
+        const colOld = showCol('old'), colDelta = showCol('delta'), colTop = showCol('top');
+        const colRating = showCol('rating'), colDj = showCol('djpower'), colRes = showCol('result');
         const rowHtml = (r, selectable) => {
             const s = songOf(r.item.id), res = resultOf(r);
             const dup = isDupName(s.name);
-            const topBadge = fmtTopBadge(r);
+            const topBadge = colTop ? fmtTopBadge(r) : '';
             const songCell = dup
                 ? '<span class="scan-diff-song">' +
                     (r.item.thumb ? '<img class="scan-diff-thumb" src="' + r.item.thumb + '" alt="" title="찍힌 자켓">' : '') +
                     '<span>' + esc(s.name) + (s.composer ? ' <span class="scan-dim">(' + esc(s.composer) + ')</span>' : '') + topBadge + '</span></span>'
                 : esc(s.name) + topBadge;
-            const rt = rowMetric(r, 'rating'), dj = rowMetric(r, 'djpower');
+            const rt = colRating ? rowMetric(r, 'rating') : null;
+            const dj = colDj ? rowMetric(r, 'djpower') : null;
             return '<tr data-key="' + esc(r.key) + '">' +
                 (selectable ? '<td><input type="checkbox" data-act="pick"' + (state.skip.has(r.key) ? '' : ' checked') + (state.uploading || (res && res.ok) ? ' disabled' : '') + '></td>' : '<td></td>') +
                 '<td class="scan-song-cell">' + songCell + '</td><td>' + r.cell.button + 'B</td><td>' + fmtPattern(r) + '</td>' +
-                '<td>' + (r.old ? fmtRec(r.old.rate, r.old.max) : '<span class="scan-dim">없음</span>') + '</td>' +
+                (colOld ? '<td>' + (r.old ? fmtRec(r.old.rate, r.old.max) : '<span class="scan-dim">없음</span>') + '</td>' : '') +
                 '<td>' + fmtRec(r.rate, r.max) + '</td>' +
-                '<td>' + fmtDelta(r) + '</td>' +
-                '<td class="scan-pt-cell">' + fmtPoint(rt.val, rt.delta) + '</td>' +
-                '<td class="scan-pt-cell">' + fmtPoint(dj.val, dj.delta) + '</td>' +
-                '<td class="scan-res' + (res ? (res.ok ? ' ok' : ' fail') : '') + '">' + (res ? esc(res.text) : '') + '</td></tr>';
+                (colDelta ? '<td>' + fmtDelta(r) + '</td>' : '') +
+                (colRating ? '<td class="scan-pt-cell">' + fmtPoint(rt.val, rt.delta) + '</td>' : '') +
+                (colDj ? '<td class="scan-pt-cell">' + fmtPoint(dj.val, dj.delta) + '</td>' : '') +
+                (colRes ? '<td class="scan-res' + (res ? (res.ok ? ' ok' : ' fail') : '') + '">' + (res ? esc(res.text) : '') + '</td>' : '') + '</tr>';
         };
         const thSort = (key, label) => {
             const active = state.diffSort.key === key;
             const cls = 'sortable' + (active ? (state.diffSort.dir === 'asc' ? ' sorted-asc' : ' sorted-desc') : '');
             return '<th class="' + cls + '" data-sort="' + key + '">' + label + '</th>';
         };
-        const selectableUp = sortedUp.filter(r => !(resultOf(r) || {}).ok);
+        const selectableUp = filteredUp.filter(r => !(resultOf(r) || {}).ok);
         const allChecked = selectableUp.length > 0 && selectableUp.every(r => !state.skip.has(r.key));
         const head = (selectable) => '<thead><tr><th>' + (selectable ? '<input type="checkbox" data-act="pick-all" title="모두 선택/해제"' + (allChecked ? ' checked' : '') + (state.uploading ? ' disabled' : '') + '>' : '') +
             '</th>' + thSort('name', '곡') + thSort('button', '버튼') + thSort('pattern', '난이도') +
-            thSort('old', '서버') + thSort('rate', '읽은 기록') + thSort('delta', '갱신폭') +
-            thSort('rating', '티어포인트') + thSort('djpower', 'DJ파워') + thSort('result', '결과') + '</tr></thead>';
-        let html = summaryCompareHtml(up, false);
+            (colOld ? thSort('old', '서버') : '') + thSort('rate', '읽은 기록') + (colDelta ? thSort('delta', '갱신폭') : '') +
+            (colRating ? thSort('rating', '티어포인트') : '') + (colDj ? thSort('djpower', 'DJ파워') : '') + (colRes ? thSort('result', '결과') : '') + '</tr></thead>';
+        const summaryRows = state.diffFilter.buttons.size ? up.filter(r => state.diffFilter.buttons.has(r.cell.button)) : up;
+        let html = summaryCompareHtml(summaryRows, false);
         if (sortedUp.length) {
             const sortOptsHtml = DIFF_SORT_OPTIONS.map(o =>
                 '<option value="' + o.key + '"' + (state.diffSort.key === o.key ? ' selected' : '') + '>' + o.label + '</option>'
@@ -1083,11 +1187,14 @@
                 '<button type="button" class="secondary scan-sort-dir" data-act="sort-dir" title="정렬 방향 바꾸기">' + dirText + '</button>' +
                 '</div>' +
                 '<div class="scan-export-ctl">' +
-                '<button type="button" class="secondary" data-act="export-png"' + (state.exporting ? ' disabled' : '') + '>🖼 이미지 저장</button>' +
-                '<button type="button" class="secondary" data-act="export-copy"' + (state.exporting ? ' disabled' : '') + '>📋 이미지 복사</button>' +
+                '<button type="button" class="secondary" data-act="export-png"' + (state.exporting || !filteredUp.length ? ' disabled' : '') + '>🖼 이미지 저장</button>' +
+                '<button type="button" class="secondary" data-act="export-copy"' + (state.exporting || !filteredUp.length ? ' disabled' : '') + '>📋 이미지 복사</button>' +
                 '</div></div>' +
+                diffFilterBarHtml(sortedUp, filteredUp.length) +
                 '<div id="scan-export-msg" class="scan-export-msg' + (state.exportTone ? ' ' + state.exportTone : '') + '" role="status"' + (state.exportMsg ? '' : ' hidden') + '>' + esc(state.exportMsg) + '</div>' +
-                '<table class="scan-diff-table">' + head(true) + '<tbody>' + sortedUp.map(r => rowHtml(r, true)).join('') + '</tbody></table>';
+                (filteredUp.length
+                    ? '<table class="scan-diff-table">' + head(true) + '<tbody>' + filteredUp.map(r => rowHtml(r, true)).join('') + '</tbody></table>'
+                    : '<p class="scan-empty">선택한 필터에 맞는 기록이 없습니다.</p>');
         } else {
             html += '<p class="scan-empty">서버보다 좋아진 칸이 없습니다.</p>';
         }
@@ -1158,13 +1265,16 @@
             const { up } = diffRows();
             const pickAll = $('scan-diff').querySelector('input[data-act="pick-all"]');
             if (pickAll) {
-                const selectable = up.filter(r => !(resultOf(r) || {}).ok);
+                const selectable = filterDiffRows(up).filter(r => !(resultOf(r) || {}).ok);
                 pickAll.checked = selectable.length > 0 && selectable.every(r => !state.skip.has(r.key));
             }
             updateUploadBtn(up);
         } else if (act === 'pick-all') {
             const { up } = diffRows();
-            up.forEach(r => { if (e.target.checked) state.skip.delete(r.key); else state.skip.add(r.key); });
+            filterDiffRows(up).forEach(r => {
+                if ((resultOf(r) || {}).ok) return;
+                if (e.target.checked) state.skip.delete(r.key); else state.skip.add(r.key);
+            });
             renderDiff();
         }
     }
@@ -1178,6 +1288,28 @@
         if (act === 'sort-dir') {
             state.diffSort.dir = state.diffSort.dir === 'asc' ? 'desc' : 'asc';
             renderDiff();
+        } else if (act === 'filter-btn') {
+            const v = Number(btn.dataset.val);
+            if (state.diffFilter.buttons.has(v)) state.diffFilter.buttons.delete(v); else state.diffFilter.buttons.add(v);
+            renderDiff();
+        } else if (act === 'filter-pat') {
+            const v = btn.dataset.val;
+            if (state.diffFilter.patterns.has(v)) state.diffFilter.patterns.delete(v); else state.diffFilter.patterns.add(v);
+            renderDiff();
+        } else if (act === 'filter-flag') {
+            const v = btn.dataset.val;
+            if (state.diffFilter.flags.has(v)) state.diffFilter.flags.delete(v); else state.diffFilter.flags.add(v);
+            renderDiff();
+        } else if (act === 'filter-reset') {
+            resetDiffFilter();
+            renderDiff();
+        } else if (act === 'toggle-col') {
+            const k = btn.dataset.val;
+            if (opts.cols && k in opts.cols) {
+                opts.cols[k] = !opts.cols[k];
+                saveOpts();
+                renderDiff();
+            }
         } else if (act === 'refresh-after') {
             loadAfter(summaryButtonsFor(diffRows().up));
         } else if (act === 'export-png') {
@@ -1197,27 +1329,31 @@
         const topCount = rows.filter(r => rowTopRank(r) !== null).length;
         const sortOpt = DIFF_SORT_OPTIONS.find(o => o.key === state.diffSort.key) || DIFF_SORT_OPTIONS[0];
         const sortLabel = sortOpt.label + ' ' + (state.diffSort.dir === 'asc' ? '오름차순' : '내림차순');
+        const filterText = diffFilterSummaryText();
 
+        const colOld = showCol('old'), colDelta = showCol('delta'), colTop = showCol('top');
+        const colRating = showCol('rating'), colDj = showCol('djpower');
         const sheet = document.createElement('div');
         sheet.className = 'scan-export-sheet' + (isLight ? ' light' : '');
         const rowsHtml = rows.map((r, i) => {
             const s = songOf(r.item.id);
             const composer = s && s.composer ? '<div class="scan-exp-sub">' + esc(s.composer) + '</div>' : '';
             const oldHtml = r.old ? fmtRec(r.old.rate, r.old.max) : '<span class="scan-dim">없음</span>';
-            const rt = rowMetric(r, 'rating'), dj = rowMetric(r, 'djpower');
+            const rt = colRating ? rowMetric(r, 'rating') : null;
+            const dj = colDj ? rowMetric(r, 'djpower') : null;
             return '<tr>' +
                 '<td class="scan-exp-idx">' + (i + 1) + '</td>' +
                 '<td class="scan-exp-song"><div class="scan-exp-song-wrap">' +
                 (r.item.thumb ? '<img class="scan-exp-thumb" src="' + r.item.thumb + '" alt="">' : '') +
-                '<div class="scan-exp-song-text"><div class="scan-exp-title">' + esc(s ? s.name : r.item.id) + fmtTopBadge(r) + '</div>' + composer + '</div>' +
+                '<div class="scan-exp-song-text"><div class="scan-exp-title">' + esc(s ? s.name : r.item.id) + (colTop ? fmtTopBadge(r) : '') + '</div>' + composer + '</div>' +
                 '</div></td>' +
                 '<td class="scan-exp-btn">' + r.cell.button + 'B</td>' +
                 '<td class="scan-exp-pat">' + fmtPattern(r) + '</td>' +
-                '<td class="scan-exp-score">' + oldHtml + '</td>' +
+                (colOld ? '<td class="scan-exp-score">' + oldHtml + '</td>' : '') +
                 '<td class="scan-exp-score strong">' + fmtRec(r.rate, r.max) + '</td>' +
-                '<td class="scan-exp-delta">' + fmtDelta(r) + '</td>' +
-                '<td class="scan-exp-pt">' + fmtPoint(rt.val, rt.delta) + '</td>' +
-                '<td class="scan-exp-pt">' + fmtPoint(dj.val, dj.delta) + '</td>' +
+                (colDelta ? '<td class="scan-exp-delta">' + fmtDelta(r) + '</td>' : '') +
+                (colRating ? '<td class="scan-exp-pt">' + fmtPoint(rt.val, rt.delta) + '</td>' : '') +
+                (colDj ? '<td class="scan-exp-pt">' + fmtPoint(dj.val, dj.delta) + '</td>' : '') +
                 '</tr>';
         }).join('');
 
@@ -1230,7 +1366,7 @@
                 '<div class="scan-exp-meta">' +
                     '<div class="scan-exp-date">' + dateText + '</div>' +
                     '<div class="scan-exp-stats">총 ' + rows.length + '건' +
-                        (topCount ? ' · TOP50 ' + topCount : '') +
+                        (colTop && topCount ? ' · TOP50 ' + topCount : '') +
                         (maxCount ? ' · MAX ' + maxCount : '') +
                         (newCount ? ' · NEW ' + newCount : '') +
                     '</div>' +
@@ -1238,11 +1374,13 @@
             '</div>' +
             summaryCompareHtml(rows, true) +
             '<table class="scan-exp-table">' +
-                '<thead><tr><th>#</th><th>곡</th><th>버튼</th><th>난이도</th><th>이전</th><th>기록</th><th>갱신폭</th><th>티어포인트</th><th>DJ파워</th></tr></thead>' +
+                '<thead><tr><th>#</th><th>곡</th><th>버튼</th><th>난이도</th>' +
+                    (colOld ? '<th>이전</th>' : '') + '<th>기록</th>' + (colDelta ? '<th>갱신폭</th>' : '') +
+                    (colRating ? '<th>티어포인트</th>' : '') + (colDj ? '<th>DJ파워</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml + '</tbody>' +
             '</table>' +
             '<div class="scan-exp-foot">' +
-                '<span>정렬: ' + esc(sortLabel) + '</span>' +
+                '<span>' + (filterText ? '필터: ' + esc(filterText) + ' · ' : '') + '정렬: ' + esc(sortLabel) + '</span>' +
                 '<span>버망호 도우미</span>' +
             '</div>';
         return sheet;
@@ -1254,9 +1392,9 @@
             setExportMsg('html2canvas를 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 새로고침하세요.', 'warn');
             return;
         }
-        const rows = sortDiffRows(diffRows().up).filter(r => !state.skip.has(r.key));
+        const rows = filterDiffRows(sortDiffRows(diffRows().up)).filter(r => !state.skip.has(r.key));
         if (!rows.length) {
-            setExportMsg('이미지화할 기록을 하나 이상 선택하세요.', 'warn');
+            setExportMsg(hasDiffFilter() ? '현재 필터에서 이미지화할 기록이 없습니다.' : '이미지화할 기록을 하나 이상 선택하세요.', 'warn');
             return;
         }
         state.exporting = true;
@@ -1446,6 +1584,7 @@
             state.items.forEach(it => { if (it.table) URL.revokeObjectURL(it.table); });
             state.items = []; state.results.clear(); state.skip.clear();
             state.after = null;
+            resetDiffFilter();
             state.exportMsg = ''; state.exportTone = '';
             setStatus('아직 읽은 곡이 없습니다', '');
             renderAll();
