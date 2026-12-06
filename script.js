@@ -420,8 +420,7 @@ async function runAnalysis() {
         });
 
         if (msgEl) msgEl.innerText = "분석 완료";
-        saveState(); 
-        refreshUI();
+        refreshUI({ save: false });
 
     } catch (e) {
         console.error(e);
@@ -449,7 +448,8 @@ document.addEventListener('paste', (e) => {
     if (e.target === ui.input) return;
     if (VMH.Tabs.active !== 'match') return;      // 층수 탭을 보고 있으면 그쪽이 받는다
     if (document.body.classList.contains('sharing')) return;  // 화면 공유 중엔 수동 분석기를 잠근다
-    const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+    const items = e.clipboardData?.items;
+    if (!items) return;
     let file = null;
     for (let i=0; i<items.length; i++) {
         if (items[i].type.indexOf("image") !== -1) { file = items[i].getAsFile(); break; }
@@ -522,28 +522,6 @@ function normalizePlayer(p) {
     else p.holdStart = null;
     return p;
 }
-function avgWaitValue(p) {
-    if (!p || p.onHold) return null;
-
-    const currentWait = room.round - (p.lastPlay || 0);
-    const pastWaitSum = p.waitSum || 0;
-    const pastMatchCount = p.matchCount || 0;
-
-    // 신규 유저: 현재까지 기다린 판수가 평균값
-    if (pastMatchCount === 0) {
-        return currentWait > 0 ? currentWait : null;
-    }
-
-    // 기존 유저: (과거 대기 합 + 현재 대기) / (과거 매치 수 + 1)
-    const totalWait = pastWaitSum + currentWait;
-    const totalPeriods = pastMatchCount + 1;
-
-    return totalWait / totalPeriods;
-}
-function avgWaitText(p) {
-    const v = avgWaitValue(p);
-    return (v === null) ? "-" : v.toFixed(1);
-}
 
 let undoStack = [], redoStack = [], selected = [];
 let currentSort = { key: 'priority', order: 'desc' };
@@ -607,33 +585,24 @@ function loadState() {
         // 복원하지 않는다(새로고침 시 분석 패널은 초기화됨). 플레이어/라운드 데이터는 정상 유지된다.
 
         // 접힘/펼침 상태 복원
+        const syncCollapsible = (btnId, contentId, iconEl, hide) => {
+            const content = document.getElementById(contentId);
+            const btn = document.getElementById(btnId);
+            if (content && iconEl) {
+                content.style.display = hide ? "none" : "block";
+                iconEl.innerText = hide ? "▼" : "▲";
+                if (btn) btn.setAttribute("aria-expanded", String(!hide));
+            }
+        };
         if (parsed.uiState) {
             if (typeof parsed.uiState.logCollapsed === "boolean") {
-                const logContent = document.getElementById("log-content");
-                const logIcon = document.getElementById("log-toggle-icon");
-                if (logContent && logIcon) {
-                    const hide = parsed.uiState.logCollapsed;
-                    logContent.style.display = hide ? "none" : "block";
-                    logIcon.innerText = hide ? "▼" : "▲";
-                }
+                syncCollapsible("log-toggle-btn", "log-content", document.getElementById("log-toggle-icon"), parsed.uiState.logCollapsed);
             }
             if (typeof parsed.uiState.analysisCollapsed === "boolean") {
-                const analysisContent = document.getElementById("analysis-content");
-                const analysisIcon = document.querySelector("#analysis-toggle-btn .toggle-icon");
-                if (analysisContent && analysisIcon) {
-                    const hide = parsed.uiState.analysisCollapsed;
-                    analysisContent.style.display = hide ? "none" : "block";
-                    analysisIcon.innerText = hide ? "▼" : "▲";
-                }
+                syncCollapsible("analysis-toggle-btn", "analysis-content", document.querySelector("#analysis-toggle-btn .toggle-icon"), parsed.uiState.analysisCollapsed);
             }
         } else if (typeof parsed.logCollapsed === "boolean") { // 이전 버전 호환성
-            const logContent = document.getElementById("log-content");
-            const logIcon = document.getElementById("log-toggle-icon");
-            if (logContent && logIcon) {
-                const hide = parsed.logCollapsed;
-                logContent.style.display = hide ? "none" : "block";
-                logIcon.innerText = hide ? "▼" : "▲";
-            }
+            syncCollapsible("log-toggle-btn", "log-content", document.getElementById("log-toggle-icon"), parsed.logCollapsed);
         }
 
 
@@ -703,7 +672,7 @@ const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
 // 경험자(matchCount>0) 점수 계산식. updateAverageWaitersStat과 calculateScore가 공유.
 function experiencedScore(p) {
-    const real_W_curr = room.round - (p.lastPlay || 0);
+    const real_W_curr = Math.max(0, room.round - (p.lastPlay || 0));
     const W_avg = round2(((p.waitSum || 0) + real_W_curr) / ((p.matchCount || 0) + 1));
     const R_sel = round2((p.chooserCount || 0) / p.matchCount);
     return scoreWeights.cur * real_W_curr + scoreWeights.avg * W_avg - scoreWeights.sel * R_sel + scoreBase();
@@ -712,7 +681,8 @@ function experiencedScore(p) {
 /* 명패 이미지는 room.plateBook 한 곳에만 둔다 (플레이어·로그에 복사하면 저장 용량이 몇 배가 된다).
    방을 나간 뒤에도 장부에는 남으므로 퇴장 로그도 명패로 그려진다. */
 function thumbFor(nickname) {
-    return (room.plateBook && room.plateBook[nickname] && room.plateBook[nickname].thumb) || null;
+    const t = room.plateBook && room.plateBook[nickname] && room.plateBook[nickname].thumb;
+    return (typeof t === 'string' && t.startsWith('data:image/')) ? t : null;
 }
 
 /* 플레이어를 화면에 나타내는 조각. 화면 자동 인식으로 들어온 사람은 닉네임을 모르므로
@@ -720,7 +690,7 @@ function thumbFor(nickname) {
 function plateHtml(nickname, extraClass) {
     const t = thumbFor(nickname);
     if (!t) return escapeHtml(nickname);
-    return `<img class="plate-thumb ${extraClass || ''}" src="${t}" alt="${escapeHtml(nickname)}" title="${escapeHtml(nickname)}">`;
+    return `<img class="plate-thumb ${extraClass || ''}" src="${escapeHtml(t)}" alt="${escapeHtml(nickname)}" title="${escapeHtml(nickname)}">`;
 }
 const playerLabelHtml = (p) => plateHtml(p ? p.nickname : '');
 const logLabelHtml = (nickname) => plateHtml(nickname, 'plate-thumb-sm');
@@ -744,7 +714,7 @@ function calculateScore(p) {
     // 보류 중에는 보류 시작 라운드(holdStart)를 기준으로 대기를 고정 표시한다.
     // 복귀 시 lastPlay가 보류 기간만큼 보정되므로 복귀 후 값(holdStart - lastPlay)과 일치.
     const effRound = (p.onHold && p.holdStart != null) ? p.holdStart : room.round;
-    const real_W_curr = effRound - (p.lastPlay || 0);
+    const real_W_curr = Math.max(0, effRound - (p.lastPlay || 0));
     let W_avg = 0;
     let R_sel = (p.matchCount > 0) ? round2(p.chooserCount / p.matchCount) : 0;
     let score;
@@ -836,9 +806,10 @@ function getSortedPlayers(sortConfig) {
 }
 
 
-function refreshUI() {
+function refreshUI(opts = {}) {
     // [FIX] room 객체 안전 확인
     if (!room) return;
+    const shouldSave = opts.save !== false;
     syncBotHold();
 
     updateAverageWaitersStat();
@@ -849,6 +820,14 @@ function refreshUI() {
     if (Array.isArray(room.players)) room.players.forEach(normalizePlayer);
     if(ui.round) ui.round.textContent = `라운드: ${room.round}`;
     if(ui.pTable) ui.pTable.innerHTML = "";
+    const statusEl = document.getElementById("chooser-status");
+    if (statusEl) {
+        if (selected.length === 1) {
+            statusEl.innerHTML = `원디골: ${plateHtml(selected[0], 'plate-thumb-sm')} 선택됨 — 상대를 클릭하세요.`;
+        } else {
+            statusEl.textContent = "테이블에서 두 명을 클릭하세요.";
+        }
+    }
 
     if(ui.manageMsg) ui.manageMsg.style.display = "none";
     if(document.getElementById("match-msg")) document.getElementById("match-msg").style.display = "none";
@@ -856,12 +835,16 @@ function refreshUI() {
     const sorted = getSortedPlayers(currentSort);
     const queue = priorityOrder();
     const ranks = new Map(queue.map((p, i) => [p.nickname, i + 1]));
+    const safeguardOn = document.getElementById('safeguard-toggle')?.checked ?? true;
 
     // Update header visuals
     document.querySelector("#player-table-body")?.parentElement.querySelectorAll('thead th').forEach(th => {
         th.classList.remove('sorted-asc', 'sorted-desc');
         if (th.dataset.sortKey === currentSort.key) {
             th.classList.add(currentSort.order === 'asc' ? 'sorted-asc' : 'sorted-desc');
+            th.setAttribute('aria-sort', currentSort.order === 'asc' ? 'ascending' : 'descending');
+        } else if (th.dataset.sortKey) {
+            th.setAttribute('aria-sort', 'none');
         }
     });
 
@@ -883,8 +866,8 @@ function refreshUI() {
         tr.innerHTML = `
             <td class="queue-rank">${ranks.has(p.nickname) ? `<span${ranks.get(p.nickname) <= 2 ? ' class="queue-rank-next"' : ''}>${ranks.get(p.nickname)}</span>` : '<span class="muted">—</span>'}</td>
             <td>${stats.score.toFixed(2)}</td>
-            <td>${playerLabelHtml(p)} ${p.rejoined?'<span class="tag danger">재입장</span>':''} ${!hold && p.matchCount===0?'<span class="tag" style="border-color:#4ade80;color:#86efac">신입</span>':''} ${isBot?'<span class="tag" style="border-color:#a78bfa;color:#c4b5fd">봇</span>':hold?'<span class="tag danger">보류</span>':''}
-                ${holdBtn}<button class="small-delete">×</button>
+            <td>${playerLabelHtml(p)} ${p.rejoined?'<span class="tag danger">재입장</span>':''} ${!hold && p.matchCount===0?'<span class="tag tag-newcomer">신입</span>':''} ${isBot?'<span class="tag tag-bot">봇</span>':hold?'<span class="tag danger">보류</span>':''}
+                ${holdBtn}<button class="small-delete" aria-label="삭제" title="삭제">×</button>
             </td>
             <td class="extra-col">${p.chooserCount||0}</td>
             <td>${stats.W_curr}</td>
@@ -896,12 +879,12 @@ function refreshUI() {
         `;
         tr.dataset.nickname = p.nickname;
         if(selected.includes(p.nickname)) tr.classList.add("highlight");
-        if (!hold && stats.W_curr >= safeguardThreshold()) tr.style.color = "#fca5a5";
+        if (safeguardOn && !hold && stats.W_curr >= safeguardThreshold()) tr.classList.add("urgent");
         ui.pTable.appendChild(tr);
     });
     
     renderLog();
-    saveState();
+    if (shouldSave) saveState();
     VMH.Popup.update();
     if (window.VMH && window.VMH.AutoHost && typeof window.VMH.AutoHost.render === "function") {
         window.VMH.AutoHost.render();
@@ -958,9 +941,10 @@ VMH.Popup.addSection('queue', () => {
     if (!room || !room.players || !room.players.length) return '';
     const list = priorityOrder();
     if (!list.length) return '';
+    const safeguardOn = document.getElementById('safeguard-toggle')?.checked ?? true;
     return `<div class="sec queue"><h2>매칭 순서 · <span class="num">R${room.round}</span></h2>${list.map((p, i) => {
         const st = calculateScore(p);
-        const cls = ['q', i < POPUP_TOP ? 'top' : '', st.W_curr >= safeguardThreshold() ? 'urgent' : ''].join(' ');
+        const cls = ['q', i < POPUP_TOP ? 'top' : '', (safeguardOn && st.W_curr >= safeguardThreshold()) ? 'urgent' : ''].join(' ');
         return `<div class="${cls}"><span class="rank num">${i + 1}</span><span class="who">${playerLabelHtml(p)}${p.matchCount === 0 ? '<span class="tag">신입</span>' : ''}</span>`
              + `<span><span class="score num">${st.score.toFixed(2)}</span><span class="wait">대기 ${st.W_curr}</span></span></div>`;
     }).join('')}</div>`;
@@ -1163,15 +1147,15 @@ if(ui.pTable) ui.pTable.onclick = (e) => {
         if(!recordMatch(cName, oName)) undoStack.pop(); // 매칭이 성립 안 하면 스냅샷도 되돌린다
         selected=[];
         refreshUI();
-    } else refreshUI();
+    } else refreshUI({ save: false });
 }
 if(ui.resetBtn) ui.resetBtn.onclick = () => {
     if(confirm("전체 초기화하시겠습니까?")) {
-        pushUndo(); room = {round:0, players:[], eventLog:[], seen:[], playerHistory: {}, newcomerPriority:true}; selected = [];
+        pushUndo(); room = {round:0, players:[], eventLog:[], seen:[], playerHistory: {}}; selected = [];
         if(ui.imgOld) { ui.imgOld.src = ""; ui.imgOld.style.display = "none"; }
         if(ui.imgNew) { ui.imgNew.src = ""; ui.imgNew.style.display = "none"; }
-        if(ui.phOld) ui.phOld.style.display = "flex"; 
-        if(ui.phNew) ui.phNew.style.display = "flex";
+        if(ui.phOld) ui.phOld.style.display = ""; 
+        if(ui.phNew) ui.phNew.style.display = "";
         
         ['res-leave', 'res-stay', 'res-enter'].forEach(id => {
             const el = document.getElementById(id);
@@ -1182,22 +1166,41 @@ if(ui.resetBtn) ui.resetBtn.onclick = () => {
         refreshUI();
     }
 };
-// 성과 스캔 단계 바 클릭 → 해당 카드로 바로 이동
+// 성과 스캔 단계 바 클릭/키보드 → 해당 카드로 바로 이동
 document.querySelectorAll('#scan-flow li[data-scan-step]').forEach(li => {
     const targets = { scan: 'scan-card', review: 'scan-review-card', compare: 'scan-upload-card', upload: 'scan-upload-card' };
-    li.addEventListener('click', () => {
+    li.setAttribute('role', 'button');
+    li.setAttribute('tabindex', '0');
+    const go = () => {
         const el = document.getElementById(targets[li.dataset.scanStep]);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    li.addEventListener('click', go);
+    li.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
     });
 });
-if(ui.undoBtn) ui.undoBtn.onclick = () => {
-    if (undoStack.length === 0) { alert("되돌릴 기록이 없습니다."); return; }
+function doUndo(silent = false) {
+    if (undoStack.length === 0) { if (!silent) alert("되돌릴 기록이 없습니다."); return; }
     redoStack.push(JSON.parse(JSON.stringify(room))); room = undoStack.pop(); selected = []; refreshUI();
-};
-if(ui.redoBtn) ui.redoBtn.onclick = () => {
-    if (redoStack.length === 0) { alert("다시 실행할 기록이 없습니다."); return; }
+}
+function doRedo(silent = false) {
+    if (redoStack.length === 0) { if (!silent) alert("다시 실행할 기록이 없습니다."); return; }
     undoStack.push(JSON.parse(JSON.stringify(room))); room = redoStack.pop(); selected = []; refreshUI();
-};
+}
+if(ui.undoBtn) ui.undoBtn.onclick = () => doUndo(false);
+if(ui.redoBtn) ui.redoBtn.onclick = () => doRedo(false);
+
+// Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z 단축키 (매칭 탭에서만, 입력칸 제외)
+document.addEventListener('keydown', (e) => {
+    if (window.VMH && window.VMH.Tabs && window.VMH.Tabs.active !== 'match') return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(true); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); doRedo(true); }
+});
 
 // 기준 해시 초기화 및 시작
 (function initStandardHash() {
@@ -1209,7 +1212,6 @@ if(ui.redoBtn) ui.redoBtn.onclick = () => {
         tCtx.drawImage(img, 0, 0, 16, 16);
         const thumbData = tCtx.getImageData(0, 0, 16, 16).data;
         STANDARD_READY_HASH = Utils.computeDHash(thumbData, 16);
-        console.log("Standard Hash Loaded");
     };
 })();
 
@@ -1264,7 +1266,7 @@ syncSafeguardText();
         saveScoreWeights();
         syncSafeguardText();
         render();
-        refreshUI();
+        refreshUI({ save: false });
     }
 
     function apply(key, raw) {
@@ -1300,15 +1302,6 @@ syncSafeguardText();
 /* ── 도움말로 보내기 ─────────────────
    설명은 전부 도움말 탭에 모여 있다. 다른 탭의 '도움말' 버튼(data-goto-help)과
    도움말 탭 맨 위의 목차(data-help-go)가 같은 자리로 데려간다. */
-function scrollToHelpSection(id) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    el.classList.remove('help-flash');
-    void el.offsetWidth;   // 같은 곳을 다시 눌러도 반짝이도록 애니메이션을 되감는다
-    el.classList.add('help-flash');
-}
-
 /* 헤더 줄 수가 바뀌어도 도움말/의심 장면의 제목이 헤더 뒤로 숨지 않게 한다. */
 (function syncHeaderOffset() {
     const header = document.querySelector('body > header');
@@ -1320,7 +1313,7 @@ function scrollToHelpSection(id) {
 
 document.addEventListener('click', (e) => {
     const inHelp = e.target.closest('[data-help-go]');
-    if (inHelp) { scrollToHelpSection(inHelp.dataset.helpGo); return; }
+    if (inHelp) { VMH.UI.scrollToHelpSection(inHelp.dataset.helpGo); return; }
 
     const toHelp = e.target.closest('[data-goto-help]');
     if (toHelp) {
@@ -1404,189 +1397,23 @@ function fallbackCopyText(text) {
 
 function copyToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text);
+    return navigator.clipboard.writeText(text).catch(() => { fallbackCopyText(text); });
   }
   // file:// 로 열었거나 일부 환경에서 권한 문제 시 대비
   fallbackCopyText(text);
   return Promise.resolve();
 }
 
-const TIER_DIFFICULTY = [
-  { tier: "GRAND MASTER", div: "",   pad: null,      sc: [10, 15] },
-  { tier: "MASTER",       div: "",   pad: null,      sc: [8, 15] },
-
-  { tier: "DIAMOND",      div: "I",  pad: null,      sc: [8, 15] },
-  { tier: "DIAMOND",      div: "II", pad: [15, 15],  sc: [8, 15] },
-  { tier: "DIAMOND",      div: "III",pad: [15, 15],  sc: [8, 15] },
-  { tier: "DIAMOND",      div: "IV", pad: [15, 15],  sc: [6, 11] },
-
-  { tier: "PLATINUM",     div: "I",  pad: [14, 15],  sc: [6, 9] },
-  { tier: "PLATINUM",     div: "II", pad: [13, 15],  sc: [4, 9] },
-  { tier: "PLATINUM",     div: "III",pad: [13, 15],  sc: [4, 7] },
-  { tier: "PLATINUM",     div: "IV", pad: [12, 15],  sc: [2, 7] },
-
-  { tier: "GOLD",         div: "I",  pad: [12, 14],  sc: [2, 7] },
-  { tier: "GOLD",         div: "II", pad: [11, 13],  sc: [1, 5] },
-  { tier: "GOLD",         div: "III",pad: [11, 13],  sc: [1, 5] },
-  { tier: "GOLD",         div: "IV", pad: [10, 12],  sc: [1, 3] },
-
-  { tier: "SILVER",       div: "I",  pad: [9, 12],   sc: [1, 3] },
-  { tier: "SILVER",       div: "II", pad: [8, 11],   sc: [1, 1] },
-  { tier: "SILVER",       div: "III",pad: [7, 11],   sc: [1, 1] },
-  { tier: "SILVER",       div: "IV", pad: [7, 11],   sc: [1, 1] },
-
-  { tier: "BRONZE",       div: "I",  pad: [7, 11],   sc: [1, 1] },
-  { tier: "BRONZE",       div: "II", pad: [7, 10],   sc: null },
-  { tier: "BRONZE",       div: "III",pad: [7, 10],   sc: null },
-  { tier: "BRONZE",       div: "IV", pad: [6, 10],   sc: null },
-
-  { tier: "IRON",         div: "I",  pad: [5, 9],    sc: null },
-  { tier: "IRON",         div: "II", pad: [4, 8],    sc: null },
-  { tier: "IRON",         div: "III",pad: [3, 7],    sc: null },
-  { tier: "IRON",         div: "IV", pad: [1, 6],    sc: null },
-];
-
-
-function formatTierCopyText(x) {
-  const head = x.div ? `${x.tier}(${x.div})` : x.tier;
-
-  // Defensive formatting: allow null / undefined / malformed ranges
-  const fmtRange = (label, range) => {
-    if (!Array.isArray(range) || range.length < 2) return `${label} -`;
-    const a = range[0], b = range[1];
-    if (a == null || b == null) return `${label} -`;
-    return (a === b) ? `${label} ${a}레벨` : `${label} ${a}~${b}레벨`;
-  };
-
-  const padText = fmtRange("패드", x.pad);
-  const sushiText = fmtRange("스시", x.sc);
-
-  return `${head}: ${padText}, ${sushiText}`;
-}
-
-/* ── 티어별 난이도 표 ─────────────────
-   위의 TIER_DIFFICULTY 한 벌에서 막대까지 함께 그린다.
-
-   패드(NM·HD·MX)와 스시(SC)는 난이도 체계가 달라서 같은 자로 재야 비교가 된다.
-   버망호에서 쓰는 환산 기준은 패드 12 = 스시 2, 13 = 4, 14 = 6, 15 = 8 —
-   즉 패드 12~15 구간은 패드 1레벨이 스시 2레벨에 대응한다.
-   그래서 기본 단위를 1칸(패드 1~11·스시 1~15 각 1레벨)으로 두고,
-   패드 12~15만 1레벨당 2칸으로 늘려 두 막대를 같은 축 위에 겹쳐 놓는다.
-   (스시 9~15는 패드에 대응이 없어서 축 오른쪽 끝으로 삐져나간다 — 빗금 친 구간)
-
-   · 칸을 누르면 방 공지에 붙여넣을 문구가 복사된다
-   · 세부 티어마다 한 줄씩 표시하며, 상위 티어의 합산 범위는 만들지 않는다 */
-const TIER_LEVEL_MAX = 15;      // 패드·스시 모두 15레벨까지
-const TIER_SC_ORIGIN = 11;      // 스시 0레벨 자리 = 패드 11 끝 (그래서 스시 2가 패드 12와 같은 자리)
-
-const tierPadX = (lv) => (lv <= TIER_SC_ORIGIN ? lv : TIER_SC_ORIGIN + (lv - TIER_SC_ORIGIN) * 2); // 패드 lv칸의 오른쪽 끝 (1~11은 1칸, 12~15는 2칸)
-const tierScX = (lv) => TIER_SC_ORIGIN + lv;                                                       // 스시 lv칸의 오른쪽 끝 (1레벨당 1칸)
-const TIER_X_MAX = tierScX(TIER_LEVEL_MAX);                                                        // 축 전체 길이 (= 26)
-const tierPct = (x) => (x / TIER_X_MAX) * 100;
-const tierAxisX = (kind, lv) => (kind === 'pad' ? tierPadX(lv) : tierScX(lv));
-
-/* 그 난이도 체계에 자리가 없는 구간(패드는 15 위쪽, 스시는 패드 11 아래쪽)을 빗금으로 덮는다 */
-function tierOutOfBoundsHtml(kind) {
-  return kind === 'pad'
-    ? `<div class="tier-oob" style="left:${tierPct(tierPadX(TIER_LEVEL_MAX))}%;right:0"></div>`
-    : `<div class="tier-oob" style="left:0;width:${tierPct(TIER_SC_ORIGIN)}%"></div>`;
-}
-
-function tierBarHtml(kind, label, range) {
-  const head = `<span class="tier-bar-kind">${label}</span>`;
-  const oob = tierOutOfBoundsHtml(kind);
-  if (!Array.isArray(range) || range.length < 2 || range[0] == null) {
-    return `<div class="tier-bar">${head}<div class="tier-track">${oob}<span class="tier-none">해당 없음</span></div></div>`;
-  }
-  const a = range[0], b = range[1];
-  const left = tierPct(tierAxisX(kind, a - 1));
-  const width = tierPct(tierAxisX(kind, b)) - left;
-  const text = (a === b) ? `${a}` : `${a}~${b}`;
-  return `<div class="tier-bar">${head}<div class="tier-track">${oob}` +
-         `<div class="tier-fill ${kind}" style="left:${left}%;width:${width}%"><span>${text}</span></div>` +
-         `</div></div>`;
-}
-
-function tierRowHtml(x, idx) {
-  const name = x.div ? `${x.tier} ${x.div}` : x.tier;
-  return `<div class="tier-row tier-entry" data-tier="${escapeHtml(x.tier)}" data-tier-idx="${idx}" role="button" tabindex="0" title="클릭하면 복사됩니다">` +
-           `<div class="tier-name"><span>${escapeHtml(name)}</span></div>` +
-           `<div class="tier-bars">${tierBarHtml('pad', '패드', x.pad)}${tierBarHtml('sc', '스시', x.sc)}</div>` +
-         `</div>`;
-}
-
-// 눈금 한 줄. 패드 1~11과 스시는 1칸, 패드 12~15는 2칸 간격이라 각 칸 가운데에 숫자를 얹는다
-function tierTicksHtml(kind) {
-  let out = '';
-  for (let n = 1; n <= TIER_LEVEL_MAX; n++) {
-    const center = (tierAxisX(kind, n - 1) + tierAxisX(kind, n)) / 2;
-    // 좁은 화면에서는 한 칸씩 걸러 숨긴다
-    const parity = (n % 2 === 1) ? ' t-odd' : ' t-even';
-    out += `<span class="tier-tick${parity}" style="left:${tierPct(center)}%">${n}</span>`;
-  }
-  return out;
-}
-
-function renderTierChart() {
-  const host = document.getElementById('tier-chart');
-  if (!host) return;
-
-  // 눈금도 막대와 같은 격자(.tier-row > .tier-bar)를 그대로 써야 자리가 맞는다
-  const axisBar = (kind, label) =>
-    `<div class="tier-bar"><span class="tier-bar-kind">${label}</span><div class="tier-ticks ${kind}">${tierTicksHtml(kind)}</div></div>`;
-  const scale = `<div class="tier-row tier-scale"><div class="tier-name tier-scale-label">레벨</div>` +
-                `<div class="tier-bars">${axisBar('pad', '패드')}${axisBar('sc', '스시')}</div></div>`;
-
-  host.innerHTML = scale + TIER_DIFFICULTY.map(tierRowHtml).join('');
-}
-
-function initTierUI() {
-  const host = document.getElementById('tier-chart');
-  const msg = document.getElementById('tier-copy-msg');
-  if (!host) return;
-
-  renderTierChart();
-
-  const activate = (row) => {
-    const x = TIER_DIFFICULTY[parseInt(row.dataset.tierIdx, 10)];
-    if (!x) return;
-    const text = formatTierCopyText(x);
-    copyToClipboard(text).then(() => {
-      showInlineMsg(msg, '복사됨 — ' + text);
-      row.classList.remove('copied');
-      void row.offsetWidth;
-      row.classList.add('copied');
-    });
-  };
-
-  host.addEventListener('click', (e) => {
-    const row = e.target.closest('.tier-row[data-tier-idx]');
-    if (row) activate(row);
-  });
-  host.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const row = e.target.closest('.tier-row[data-tier-idx]');
-    if (!row) return;
-    e.preventDefault();
-    activate(row);
-  });
-
-}
-
-(function initCopyButtons(){
-  initTierUI();
-})();
+// 티어별 난이도 표 렌더링·복사는 tier-chart.js에 있다 (script.js 다음 로드)
 
 document.addEventListener('DOMContentLoaded', function() {
     VMH.Tabs.init();
 
-    // 테이블 헤더 클릭 정렬 이벤트 핸들러
+    // 테이블 헤더 클릭·키보드 정렬 이벤트 핸들러
     const pTableHead = document.querySelector("#player-table-body")?.parentElement.querySelector('thead');
     if (pTableHead) {
-        pTableHead.addEventListener('click', (e) => {
-            const th = e.target.closest('th');
+        const sortBy = (th) => {
             if (!th || !th.dataset.sortKey) return;
-
             const key = th.dataset.sortKey;
             if (currentSort.key === key) {
                 currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
@@ -1594,7 +1421,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 currentSort.key = key;
                 currentSort.order = key === 'nickname' ? 'asc' : 'desc';
             }
-            refreshUI();
+            refreshUI({ save: false });
+        };
+        pTableHead.querySelectorAll('th[data-sort-key]').forEach(th => {
+            th.setAttribute('tabindex', '0');
+            th.setAttribute('role', 'button');
+        });
+        pTableHead.addEventListener('click', (e) => sortBy(e.target.closest('th')));
+        pTableHead.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const th = e.target.closest('th[data-sort-key]');
+            if (!th) return;
+            e.preventDefault();
+            sortBy(th);
         });
     }
 

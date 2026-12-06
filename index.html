@@ -422,10 +422,10 @@
   <section class="card compact hide-while-sharing">
     <h2>플레이어 관리</h2>
     <div class="row player-add-row">
-      <input id="nickname-input" type="text" placeholder="닉네임 입력 (Enter로 추가)" />
+      <input id="nickname-input" type="text" aria-label="플레이어 닉네임" placeholder="닉네임 입력 (Enter로 추가)" />
       <button id="add-btn" class="primary">추가</button>
     </div>
-    <div id="manage-msg" class="error"></div>
+    <div id="manage-msg" class="error" role="status" aria-live="polite"></div>
   </section>
 
   <section class="card compact">
@@ -468,7 +468,7 @@
   </section>
 
   <section class="card analysis-card hide-while-sharing">
-    <div class="analysis-header" id="analysis-toggle-btn">
+    <div class="analysis-header" id="analysis-toggle-btn" role="button" tabindex="0" aria-expanded="false">
       <h2>📸 입장/퇴장 분석 (수동 · 스크린샷 붙여넣기)</h2>
       <span class="toggle-icon">▼</span>
     </div>
@@ -1139,8 +1139,9 @@
 <script src="lib/djmax-room.js?v=20261122-playing-level"></script>
 <script src="lib/incidents.js?v=20261122-int-rect"></script>
 
-<script src="script.js?v=20261125-modular"></script>
-<script src="auto-room.js?v=20261125-modular"></script>
+<script src="script.js?v=20261206-audit"></script>
+<script src="tier-chart.js?v=20261206-audit"></script>
+<script src="auto-room.js?v=20261206-audit"></script>
 
 <script src="floor/core.js?v=20261125-modular"></script>
 <script src="floor/memo.js?v=20261125-modular"></script>
@@ -1153,9 +1154,10 @@
 
 <!-- 성과 스캔 — 층수 측정기의 곡 DB(songDatabase)와 자켓 sig(sigTable)를 쓰므로 그 뒤에 -->
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="scan/reader.js?v=20261122-digits"></script>
-<script src="scan/stats.js?v=20261206-scan-stats"></script>
-<script src="scan/app.js?v=20261206-scan-stats"></script>
+<script src="scan/reader.js?v=20261206-audit"></script>
+<script src="scan/export.js?v=20261206-audit"></script>
+<script src="scan/stats.js?v=20261206-audit"></script>
+<script src="scan/app.js?v=20261206-audit"></script>
 
 <!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · scan/app.js(도우미 호출) 다음이어야 한다 -->
 <script src="auto-host.js?v=20261125-modular"></script>

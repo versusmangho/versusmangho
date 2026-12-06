@@ -61,6 +61,7 @@ async function loadHashes() {
         d.items.forEach(i => {
             if (i.song_title !== undefined && i.song_title !== null) songTagsDatabase[String(i.song_title)] = i;
         });
+        if (typeof refreshFloorTagViews === 'function') refreshFloorTagViews();
     }).catch(e => console.warn('[Tags] 태그 없이 계속합니다:', e));
     loadMyVarchiveRecords();
 
@@ -95,9 +96,9 @@ function handleHashUpload(input) {
             document.getElementById('hashUploadContainer').classList.add('hidden');
             if (statusLogs.length > 0) statusLogs[statusLogs.length - 1] = statusLogs[statusLogs.length - 1].replace(/<span.*>.*<\/span>/, "<span class='text-green-500 font-bold'>완료!</span>");
             updateStatus("<div class='mt-6 text-blue-400 font-bold text-lg'>준비 완료!</div>");
-        } catch (err) { renderStatus(); alert('해시 파일을 읽을 수 없습니다: ' + err.message); }
+        } catch (err) { renderStatus(); showTemporaryMessage('해시 파일을 읽을 수 없습니다: ' + err.message, 4000); }
     };
-    reader.onerror = () => { renderStatus(); alert('해시 파일을 읽을 수 없습니다'); };
+    reader.onerror = () => { renderStatus(); showTemporaryMessage('해시 파일을 읽을 수 없습니다', 4000); };
     reader.onloadend = () => { input.value = ''; };
     reader.readAsText(file);
 }
@@ -134,21 +135,7 @@ function getMyRecord(titleId, btn, diff) {
 }
 
 function refreshMyRecordViews() {
-    if (typeof shotHistory === 'undefined') return;
-    shotHistory.versus.forEach(entry => entry.rows.forEach(row => {
-        const tC = row.querySelector('.tags-container');
-        const bS = row.querySelector('.btn-select'), dS = row.querySelector('.diff-select');
-        if (tC && bS && dS) tC.innerHTML = getSongTagsHtml(row.getAttribute('data-title-id'), bS.value, dS.value);
-    }));
-    shotHistory.general.forEach(entry => entry.rows.forEach(row => {
-        const tId = row.getAttribute('data-title-id');
-        row.querySelectorAll('.grid-cell[data-btn]').forEach(cell => {
-            cell.querySelector('.cell-tags')?.remove();
-            const html = generalCellTagsHtml(tId, cell.dataset.btn, cell.dataset.diff);
-            if (html) cell.insertAdjacentHTML('beforeend', html);
-        });
-    }));
-    if (window.VMH?.Popup?.update) window.VMH.Popup.update();
+    if (typeof refreshFloorTagViews === 'function') refreshFloorTagViews();
 }
 
 async function loadMyVarchiveRecords(force = false) {
@@ -170,8 +157,10 @@ async function loadMyVarchiveRecords(force = false) {
     }));
     if (gen !== myVarchiveLoadGen || readConfiguredDj() !== dj) return;
     const next = new Map();
+    let okCount = 0;
     for (const r of results) {
         if (r.status !== 'fulfilled' || !r.value?.d || r.value.d.success === false || !Array.isArray(r.value.d.records)) continue;
+        okCount++;
         const { b, d } = r.value;
         d.records.forEach(rec => {
             const pat = MY_REC_PAT_SHORT[String(rec.pattern || '').toUpperCase()];
@@ -181,6 +170,8 @@ async function loadMyVarchiveRecords(force = false) {
             next.set(`${rec.title}|${b}B|${pat}`, { score, maxCombo });
         });
     }
+    // 일시적인 네트워크 장애로 4개 버튼이 모두 실패하면 기존에 불러둔 기록을 지우지 않는다
+    if (okCount === 0 && dj === myVarchiveDj && myVarchiveRecords.size > 0) return;
     myVarchiveRecords = next;
     myVarchiveDj = dj;
     refreshMyRecordViews();

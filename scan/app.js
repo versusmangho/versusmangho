@@ -77,6 +77,7 @@
         results: new Map(),   // 계정·칸·정확도·MAX → 업로드 결과 { ok, text }
         account: null,        // { userNo, token } — 옵션 탭에서 고른다 (기억해 두기를 켰을 때만 LocalStorage)
         uploading: false,
+        uploadStopAsked: false,
         diffSort: { key: 'default', dir: 'asc' },
         diffFilter: { buttons: new Set(), patterns: new Set(), flags: new Set() },
         showStats: false,
@@ -89,7 +90,8 @@
     function loadOpts() {
         try {
             const o = Object.assign({}, OPT_DEFAULT, JSON.parse(localStorage.getItem(OPT_KEY) || '{}'));
-            if (o.delay === 300 || o.delay === 100 || o.delay === 25) o.delay = OPT_DEFAULT.delay;   // 예전 기본값이 저장된 것 — 다른 옵션만 바꿔도 통째로 저장됐다
+            if (!o.delayV && (o.delay === 300 || o.delay === 100 || o.delay === 25)) o.delay = OPT_DEFAULT.delay;   // 예전 기본값이 저장된 것 — 한 번만 새 기본값으로 올린다
+            o.delayV = 2;
             const delay = Number(o.delay), hold = Number(o.hold);
             o.delay = Number.isFinite(delay) ? Math.min(3000, Math.max(DELAY_MIN, Math.round(delay))) : OPT_DEFAULT.delay;
             o.hold = Number.isFinite(hold) ? Math.min(500, Math.max(10, Math.round(hold))) : OPT_DEFAULT.hold;
@@ -230,9 +232,20 @@
     const dbReady = () => jackets().length > 0 && Object.keys(typeof songDatabase !== 'undefined' ? songDatabase : {}).length > 0;
     const jacketUrl = (id) => (typeof VA_IMG_BASE !== 'undefined' ? VA_IMG_BASE : 'https://v-archive.net/s3/images/jackets/') + id + '.jpg';
     // 제목이 같은 곡이 둘 이상이면 업로드 때 작곡가를 같이 보내야 V-ARCHIVE가 가린다 (예: Alone 두 곡)
+    let dupNameCache = { len: -1, set: new Set() };
     function isDupName(name) {
-        // 로페봇 보충 DB가 나중에 들어와도 같은 제목의 곡을 놓치지 않는다.
-        return Object.values(songDatabase).filter(s => s.name === name).length > 1;
+        if (typeof songDatabase === 'undefined') return false;
+        const vals = Object.values(songDatabase);
+        if (vals.length !== dupNameCache.len) {
+            const counts = new Map(), dups = new Set();
+            for (const s of vals) {
+                const n = (counts.get(s.name) || 0) + 1;
+                counts.set(s.name, n);
+                if (n === 2) dups.add(s.name);
+            }
+            dupNameCache = { len: vals.length, set: dups };
+        }
+        return dupNameCache.set.has(name);
     }
 
     // ── 읽은 곡 ─────────────────
@@ -339,7 +352,7 @@
     }
 
     async function runScan() {
-        if (state.running || state.readingImages || state.uploading) return;
+        if (state.running || state.readingImages || state.uploading || state.comparing) return;
         if (global.VMH.AutoHost && global.VMH.AutoHost.busy()) { setStatus('방장 봇이 작업 중입니다 — 끝난 뒤 스캔을 시작하세요', 'warn'); return; }
         state.running = true; state.stopAsked = false; renderButtons();
         let added = 0, read = 0, endNote = '';
@@ -443,7 +456,7 @@
 
     // ── 스샷 파일 / 붙여넣기 ─────────────────
     async function readImages(files) {
-        if (state.running || state.readingImages || state.uploading) return;
+        if (state.running || state.readingImages || state.uploading || state.comparing) return;
         if (!dbReady()) { setStatus('곡 정보·자켓 해시를 아직 못 받았습니다 — 층수 측정기 탭의 상태를 확인하세요', 'warn'); return; }
         state.readingImages = true; renderButtons();
         let added = 0, fail = 0, same = 0;
@@ -510,7 +523,6 @@
     const helperListeners = [];
 
     function renderChecks() {
-        const ok = (b) => b ? '<span class="ok">●</span>' : '<span class="no">●</span>';
         const h = state.helper;
         helperListeners.forEach(cb => { try { cb(); } catch (e) { console.error('[Scan]', e); } });
         global.VMH.UI.renderCheckList($('scan-checks'), [
@@ -520,8 +532,8 @@
         ]);
     }
 
-    function renderButtons() {
-        const locked = state.running || state.readingImages || state.uploading;
+    function renderButtons(cachedUp) {
+        const locked = state.running || state.readingImages || state.uploading || state.comparing;
         $('scan-start-btn').disabled = locked;
         $('scan-start-btn').textContent = state.items.length ? '▶ 이어서 스캔' : '▶ 스캔 시작';
         $('scan-stop-btn').disabled = !state.running;
@@ -530,11 +542,11 @@
         $('scan-compare-btn').disabled = state.uploading || state.comparing;
         ['scan-account-file', 'scan-account-clear', 'scan-dj-input'].forEach(id => { $(id).disabled = state.uploading; });
         document.querySelectorAll('#scan-list input, #scan-list [data-act="confirm"]').forEach(el => { el.disabled = state.uploading; });
-        updateUploadBtn(diffRows().up);
+        updateUploadBtn(cachedUp || diffRows().up);
     }
 
-    function renderList() {
-        renderProgress();
+    function renderList(cachedUp) {
+        renderProgress(cachedUp);
         const f = filter(), items = state.items;
         const inc = items.filter(it => it.include).length;
         $('scan-count').textContent = items.length ? '· ' + items.length + '곡 · 선택 ' + inc + '곡' : '';
@@ -584,21 +596,34 @@
             '<button class="secondary" data-act="confirm">' + (item.checked ? '확인 취소' : '확인했음') + '</button></div>';
     }
 
-    function renderAll() { renderChecks(); renderButtons(); renderList(); renderDiff(); }
+    function renderAll() {
+        const up = diffRows().up;
+        renderChecks();
+        renderButtons(up);
+        renderList(up);
+        renderDiff();
+    }
 
     function itemBySeq(el) {
         const box = el.closest('.scan-item');
         return box ? state.items.find(it => it.seq === Number(box.dataset.seq)) : null;
     }
 
-    // 한 곡의 줄만 다시 그린다 (펼친 상태는 유지)
+    // 한 곡의 줄만 다시 그린다 (펼친 상태와 포커스는 유지)
     function refreshItem(item, keepOpen) {
         const old = document.querySelector('.scan-item[data-seq="' + item.seq + '"]');
         if (!old) return;
+        const active = document.activeElement;
+        const focusMeta = active && old.contains(active) ? { act: active.dataset.act, cell: active.dataset.cell } : null;
         const tmp = document.createElement('div'); tmp.innerHTML = itemHtml(item);
         const box = tmp.firstChild;
         if (keepOpen) { const d = box.querySelector('.scan-detail'); d.innerHTML = detailHtml(item); d.hidden = false; box.querySelector('[data-act="more"]').textContent = '접기'; }
         old.replaceWith(box);
+        if (focusMeta && focusMeta.act) {
+            const sel = '[data-act="' + focusMeta.act + '"]' + (focusMeta.cell ? '[data-cell="' + focusMeta.cell + '"]' : '');
+            const target = box.querySelector(sel);
+            if (target) target.focus();
+        }
         const items = state.items;
         $('scan-count').textContent = '· ' + items.length + '곡 · 선택 ' + items.filter(it => it.include).length + '곡';
         renderDiff();
@@ -657,7 +682,13 @@
         } else if (act === 'song') {
             const id = songOptionMap && songOptionMap.get(e.target.value);
             if (!id) return;
+            const prevId = item.id;
             item.id = id; item.key = null; item.sure = true; item.edited = true;
+            // 바꾼 곡의 이전 id에 남아 있던 중복 표시도 다시 계산한다
+            if (prevId !== id) {
+                const prevGroup = state.items.filter(it => it.id === prevId);
+                if (prevGroup.length <= 1) prevGroup.forEach(it => { it.dup = false; it.include = it.checked || !needsCheck(it); });
+            }
             // 바꾼 곡이 다른 줄과 겹치면 그 줄도 다시 보게 한다
             const others = state.items.filter(it => it !== item && it.id === id);
             item.dup = others.length > 0;
@@ -1258,8 +1289,13 @@
 
     function updateUploadBtn(up) {
         const n = pickedRows(up).length, btn = $('scan-upload-btn');
-        btn.textContent = '선택한 기록 올리기' + (n ? ' (' + n + ')' : '');
-        btn.disabled = state.uploading || state.running || state.readingImages || state.comparing || !n || !state.account;
+        if (state.uploading) {
+            btn.textContent = state.uploadStopAsked ? '중지하는 중…' : '■ 업로드 중지';
+            btn.disabled = state.uploadStopAsked;
+        } else {
+            btn.textContent = '선택한 기록 올리기' + (n ? ' (' + n + ')' : '');
+            btn.disabled = state.running || state.readingImages || state.comparing || !n || !state.account;
+        }
         renderProgress(up);
     }
 
@@ -1435,10 +1471,6 @@
 
     async function exportDiffImage(mode) {
         if (state.exporting) return;
-        if (typeof global.html2canvas !== 'function') {
-            setExportMsg('html2canvas를 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 새로고침하세요.', 'warn');
-            return;
-        }
         const rows = filterDiffRows(sortDiffRows(diffRows().up)).filter(r => !state.skip.has(r.key));
         if (!rows.length) {
             setExportMsg(hasDiffFilter() ? '현재 필터에서 이미지화할 기록이 없습니다.' : '이미지화할 기록을 하나 이상 선택하세요.', 'warn');
@@ -1450,48 +1482,24 @@
 
         const isLight = document.documentElement.dataset.theme === 'light';
         const sheet = buildExportSheet(rows, isLight);
-        document.body.appendChild(sheet);
         try {
-            const imgs = Array.from(sheet.querySelectorAll('img'));
-            await Promise.all(imgs.map(img => img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
-            const scale = sheet.offsetHeight > 7000 ? 1 : 2;
-            const canvas = await global.html2canvas(sheet, {
-                backgroundColor: isLight ? '#f8fafc' : '#0f172a',
-                scale,
-                useCORS: true,
-                logging: false
+            const msg = await global.VMH.ScanExport.renderSheetToImage(sheet, {
+                mode,
+                isLight,
+                filenamePrefix: '성과',
+                dj: state.serverDj || opts.dj || 'record',
+                copyLabel: '이미지를 클립보드에 복사했습니다 (' + rows.length + '건)',
+                saveLabel: '이미지를 저장했습니다 (' + rows.length + '건)',
+                copyUnsupportedMsg: '이 브라우저에서는 이미지 복사를 지원하지 않습니다 — 이미지 저장을 이용하세요',
+                maxTallFor2x: 7000
             });
-            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-            if (!blob) throw new Error('이미지 생성에 실패했습니다');
-
-            if (mode === 'copy') {
-                if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
-                    throw new Error('이 브라우저에서는 이미지 복사를 지원하지 않습니다 — 이미지 저장을 이용하세요');
-                }
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                setExportMsg('이미지를 클립보드에 복사했습니다 (' + rows.length + '건)', 'ok');
-            } else {
-                const now = new Date();
-                const pad2 = (n) => String(n).padStart(2, '0');
-                const ymd = now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate());
-                const safeDj = (state.serverDj || opts.dj || 'record').replace(/[\\/:*?"<>|\s]+/g, '_');
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = '성과_' + safeDj + '_' + ymd + '.png';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 5000);
-                setExportMsg('이미지를 저장했습니다 (' + rows.length + '건)', 'ok');
-            }
+            setExportMsg(msg, 'ok');
         } catch (e) {
             console.error('[Scan] export', e);
             setExportMsg('이미지화 실패: ' + (e && e.message ? e.message : e), 'warn');
         } finally {
-            sheet.remove();
             state.exporting = false;
-            document.querySelectorAll('#scan-diff [data-act="export-png"], #scan-diff [data-act="export-copy"]').forEach(b => { b.disabled = false; });
+            renderDiff();
         }
     }
 
@@ -1519,7 +1527,12 @@
     }
     function readAccount(file) {
         if (state.uploading) return;
+        if (file.size > 1024 * 1024) {
+            renderAccount('파일이 너무 큽니다 — V-ARCHIVE의 account.txt(수십 바이트)를 선택하세요.');
+            return;
+        }
         const reader = new FileReader();
+        reader.onerror = () => renderAccount('계정 파일을 읽을 수 없습니다.');
         reader.onload = () => {
             if (state.uploading) return;
             const a = parseAccount(reader.result);
@@ -1550,9 +1563,10 @@
         });
         if (!rows.length) return;
         state.uploading = true;
+        state.uploadStopAsked = false;
         renderButtons(); renderDiff();
         const st = $('scan-upload-status'); st.hidden = false;
-        let ok = 0, fail = 0, same = 0;
+        let ok = 0, fail = 0, same = 0, aborted = false;
         const updatedButtons = new Set();
         try {
         await checkHelper();
@@ -1564,14 +1578,21 @@
         if (!(state.helper.version >= HELPER_MIN_VERSION)) { st.className = 'auto-status warn'; st.textContent = '도우미 프로그램이 오래되었습니다 — 새로 받아 켜 주세요'; return; }
         const base = helperBase;
         for (let i = 0; i < rows.length; i++) {
+            if (state.uploadStopAsked) {
+                aborted = true;
+                st.className = 'auto-status warn';
+                st.textContent = '업로드 중지됨 — 갱신 ' + ok + ' · 변화 없음 ' + same + ' · 실패 ' + fail + ' · 미전송 ' + (rows.length - i);
+                break;
+            }
             const r = rows[i], record = r.record;
             const label = record.name + (record.composer ? ' (' + record.composer + ')' : '') + ' ' + record.button + 'B ' + record.pattern;
             if (isDupName(record.name) && !record.composer) {
                 state.results.set(r.key, { ok: false, text: '실패: 같은 제목의 곡을 구분할 작곡가 정보가 없습니다' });
-                fail++; renderProgress(); continue;
+                fail++; renderDiff(); continue;
             }
             let res = null, body = null, succeeded = false;
             for (let attempt = 0; attempt <= NET_RETRY_MAX; attempt++) {
+                if (state.uploadStopAsked) break;
                 st.className = 'auto-status live';
                 st.textContent = '계정 ' + account.userNo + '에 올리는 중 ' + (i + 1) + ' / ' + rows.length + ' — ' + label + (attempt ? ' (재시도 ' + attempt + '/' + NET_RETRY_MAX + ')' : '');
                 try { res = await helperCall('/helper/upload', { userNo: account.userNo, token: account.token, record }, base); }
@@ -1581,11 +1602,17 @@
                 // 연결 끊김·429(요청 제한)·5xx(서버 오류)는 일시적일 수 있으므로 잠시 뒤 재시도한다.
                 // V-ARCHIVE 업로드 API는 더 높은 기록만 갱신하므로 같은 기록을 다시 보내도 안전하다.
                 const retryable = !res.status || res.status === 429 || res.status >= 500;
-                if (!retryable || attempt === NET_RETRY_MAX) break;
+                if (!retryable || attempt === NET_RETRY_MAX || state.uploadStopAsked) break;
                 const waitMs = (res.status === 429 ? 3000 : 2000) * Math.pow(2, attempt);
                 st.className = 'auto-status warn';
                 st.textContent = '전송 오류(' + (res.status || '연결 끊김') + ') — ' + Math.round(waitMs / 1000) + '초 후 재시도 (' + (attempt + 1) + '/' + NET_RETRY_MAX + ') · ' + label;
                 await sleep(waitMs);
+            }
+            if (state.uploadStopAsked && !res) {
+                aborted = true;
+                st.className = 'auto-status warn';
+                st.textContent = '업로드 중지됨 — 갱신 ' + ok + ' · 변화 없음 ' + same + ' · 실패 ' + fail + ' · 미전송 ' + (rows.length - i);
+                break;
             }
             if (succeeded) {
                 const updated = body.update;
@@ -1596,22 +1623,25 @@
                 state.results.set(r.key, { ok: false, text: '실패: ' + ((body && body.message) || res.body || res.error || res.status || '응답 형식 확인 필요') });
                 fail++;
             }
-            renderProgress();
+            renderDiff();
             // 재시도 후에도 연결 끊김·429가 풀리지 않거나 계정 인증 실패(401·403)면 나머지 기록을 계속 보내지 않고 중단한다.
             if (!succeeded && (!res.status || res.status === 401 || res.status === 403 || res.status === 429)) {
+                aborted = true;
                 st.className = 'auto-status warn';
                 st.textContent = '업로드 중단 — 갱신 ' + ok + ' · 변화 없음 ' + same + ' · 실패 ' + fail + ' · 미전송 ' + (rows.length - i - 1) + ' (결과 칸 확인 후 서버 기록을 다시 비교하세요)';
-                return;
+                break;
             }
             await sleep(UPLOAD_GAP_MS);
         }
-        st.className = 'auto-status ' + (fail ? 'warn' : 'hit');
-        st.textContent = '끝 — 갱신 ' + ok + (same ? ' · 변화 없음 ' + same : '') + (fail ? ' · 실패 ' + fail + ' (결과 칸 참고)' : '');
+        if (!aborted) {
+            st.className = 'auto-status ' + (fail ? 'warn' : 'hit');
+            st.textContent = '끝 — 갱신 ' + ok + (same ? ' · 변화 없음 ' + same : '') + (fail ? ' · 실패 ' + fail + ' (결과 칸 참고)' : '');
+        }
         } catch (e) {
             console.error('[Scan] upload', e);
             st.className = 'auto-status warn'; st.textContent = '업로드 중단 — ' + e.message;
         } finally {
-            state.uploading = false; renderButtons(); renderDiff();
+            state.uploading = false; state.uploadStopAsked = false; renderButtons(); renderDiff();
         }
         if (ok > 0 && updatedButtons.size && state.server && state.serverDj) {
             await sleep(300);
@@ -1626,7 +1656,7 @@
         $('scan-start-btn').addEventListener('click', runScan);
         $('scan-stop-btn').addEventListener('click', () => { state.stopAsked = true; });
         $('scan-clear-btn').addEventListener('click', () => {
-            if (state.running || state.readingImages || state.uploading || !state.items.length) return;
+            if (state.running || state.readingImages || state.uploading || state.comparing || !state.items.length) return;
             if (!confirm('읽은 곡 ' + state.items.length + '개를 지울까요?')) return;
             state.items.forEach(it => { if (it.table) URL.revokeObjectURL(it.table); });
             state.items = []; state.results.clear(); state.skip.clear();
@@ -1650,9 +1680,19 @@
                 $('opt-scan').scrollIntoView({ block: 'start', behavior: 'smooth' });
             }
         });
-        $('scan-upload-btn').addEventListener('click', () => upload());
+        $('scan-upload-btn').addEventListener('click', () => {
+            if (state.uploading) { state.uploadStopAsked = true; renderButtons(); return; }
+            upload();
+        });
         if ($('scan-retry-btn')) $('scan-retry-btn').addEventListener('click', () => upload(true));
-        $('scan-dj-input').addEventListener('change', () => { renderChecks(); renderProgress(); if (state.server && state.serverDj !== opts.dj) { state.server = null; state.before = null; state.after = null; renderDiff(); $('scan-compare-note').textContent = 'DJ 이름이 바뀌었습니다 — 다시 비교하세요'; } });
+        $('scan-dj-input').addEventListener('change', () => {
+            renderChecks(); renderProgress();
+            if (state.server || state.serverDj !== opts.dj) {
+                state.server = null; state.serverDj = ''; state.before = null; state.after = null;
+                renderDiff();
+                $('scan-compare-note').textContent = 'DJ 이름이 바뀌었습니다 — 다시 비교하세요';
+            }
+        });
 
         // 이 탭에서 Ctrl+V로 컬렉션 스샷을 붙여넣으면 읽는다 (다른 탭의 붙여넣기는 각자 자기 탭만 본다)
         window.addEventListener('paste', (e) => {
@@ -1673,8 +1713,13 @@
         if (sameOriginHelper || VMH.Tabs.active === 'scan') checkHelper();
         bindAccount();
         renderAll();
-        // 곡 정보·자켓 해시는 층수 측정기가 페이지를 연 뒤에 받는다 — 다 받으면 상태 줄을 다시 그린다
-        if (!dbReady()) { const t = setInterval(() => { if (dbReady()) { clearInterval(t); renderChecks(); } }, 1000); }
+        // 곡 정보·자켓 해시는 층수 측정기가 페이지를 연 뒤에 받는다 — 다 받으면 상태 줄을 다시 그린다 (최대 60초)
+        if (!dbReady()) {
+            let tries = 0;
+            const t = setInterval(() => {
+                if (dbReady() || ++tries >= 60) { clearInterval(t); if (dbReady()) renderChecks(); }
+            }, 1000);
+        }
     }
 
     init();

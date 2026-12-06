@@ -15,24 +15,42 @@
     });
 
     // 밝은 글자만 추출한다. 고정 밝기 대신 주변 9×9 평균과 영상의 밝기 범위를 쓴다.
+    let workCanvas = null;
+    function dilate3x3(bits, width, height) {
+        const out = new Uint8Array(bits.length);
+        for (let y = 0; y < height; y++) {
+            const y0 = Math.max(0, y - 1), y1 = Math.min(height - 1, y + 1);
+            for (let x = 0; x < width; x++) {
+                if (!bits[y * width + x]) continue;
+                const x0 = Math.max(0, x - 1), x1 = Math.min(width - 1, x + 1);
+                for (let yy = y0; yy <= y1; yy++) {
+                    const row = yy * width;
+                    for (let xx = x0; xx <= x1; xx++) out[row + xx] = 1;
+                }
+            }
+        }
+        return out;
+    }
+
     function textMask(source, rect, width, height) {
-        const canvas = document.createElement('canvas');
-        canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!workCanvas) workCanvas = document.createElement('canvas');
+        if (workCanvas.width !== width) workCanvas.width = width;
+        if (workCanvas.height !== height) workCanvas.height = height;
+        const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(source, ...rect, 0, 0, width, height);
         const pixels = ctx.getImageData(0, 0, width, height).data;
-        const gray = new Float32Array(width * height), sorted = [];
+        const gray = new Float32Array(width * height), sorted = new Float32Array(width * height);
         const stride = width + 1, sum = new Float64Array(stride * (height + 1));
         for (let y = 0; y < height; y++) {
             let row = 0;
             for (let x = 0; x < width; x++) {
                 const i = y * width + x, p = i * 4;
                 const v = (pixels[p] + pixels[p + 1] + pixels[p + 2]) / 3;
-                gray[i] = v; sorted.push(v); row += v;
+                gray[i] = v; sorted[i] = v; row += v;
                 sum[(y + 1) * stride + x + 1] = sum[y * stride + x + 1] + row;
             }
         }
-        sorted.sort((a, b) => a - b);
+        sorted.sort();
         const low = sorted[Math.floor(sorted.length * 0.2)], high = sorted[Math.floor(sorted.length * 0.9)];
         const threshold = (low + high) / 2;
         const bits = new Uint8Array(gray.length);
@@ -47,27 +65,37 @@
                 if (gray[i] > threshold && gray[i] - mean >= 7) { bits[i] = 1; ink++; }
             }
         }
-        return { bits, width, height, ink };
+        return { bits, dilated: dilate3x3(bits, width, height), width, height, ink };
     }
 
     // ±2px 위치 오차와 축소·압축에 따른 1px 획 두께 차이를 허용하며 양방향 누락을 잰다.
     function maskDistance(a, b) {
         if (a.ink < 30 || b.ink < 30 || Math.min(a.ink, b.ink) / Math.max(a.ink, b.ink) < 0.45) return 1;
-        const covered = (mask, x, y) => {
-            for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) {
-                if (xx >= 0 && yy >= 0 && xx < mask.width && yy < mask.height && mask.bits[yy * mask.width + xx]) return true;
-            }
-            return false;
-        };
+        const w = a.width, h = a.height, aBits = a.bits, bBits = b.bits, aDil = a.dilated, bDil = b.dilated;
         let best = 1;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
             let missing = 0, extra = 0;
-            for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
-                const i = y * a.width + x;
-                if (a.bits[i] && !covered(b, x + dx, y + dy)) missing++;
-                if (b.bits[i] && !covered(a, x - dx, y - dy)) extra++;
+            for (let y = 0; y < h; y++) {
+                const row = y * w, by = y + dy, ay = y - dy;
+                const bRow = (by >= 0 && by < h) ? by * w : -1;
+                const aRow = (ay >= 0 && ay < h) ? ay * w : -1;
+                for (let x = 0; x < w; x++) {
+                    const i = row + x;
+                    if (aBits[i]) {
+                        const bx = x + dx;
+                        if (bRow < 0 || bx < 0 || bx >= w || !bDil[bRow + bx]) missing++;
+                    }
+                    if (bBits[i]) {
+                        const ax = x - dx;
+                        if (aRow < 0 || ax < 0 || ax >= w || !aDil[aRow + ax]) extra++;
+                    }
+                }
             }
-            best = Math.min(best, Math.max(missing / a.ink, extra / b.ink));
+            const d = Math.max(missing / a.ink, extra / b.ink);
+            if (d < best) {
+                best = d;
+                if (best <= 0.2) return best;
+            }
         }
         return best;
     }
@@ -84,7 +112,12 @@
         const results = marks.map(mark => {
             const [mx, my] = mark.rect, [x, y, w, h] = mark.text;
             const mask = textMask(frame, [(mx + x) * W / 2560, (my + y) * H / 1440, w * W / 2560, h * H / 1440], w, h);
-            const distance = Math.min(...mark.masks.map(ref => maskDistance(mask, ref)));
+            let distance = 1;
+            for (const ref of mark.masks) {
+                const d = maskDistance(mask, ref);
+                if (d < distance) distance = d;
+                if (distance <= 0.2) break;
+            }
             return { distance, limit: 0.2, ink: mask.ink, match: distance <= 0.2 };
         });
         return { ready: true, match: results.every(result => result.match), markers: results };

@@ -148,6 +148,8 @@ function readDiffBox(src, x, y, w, h) {
    (가로로 흔들면 오히려 NM 오인식이 늘어서 세로만 본다. 새 카드를 만들 때만 부른다) */
 function overlayBarFeatures(src, r) {
     const u = r.w / 240, base = barFeatures(src, r.x, r.y + r.h - 43 * u, r.w, 43 * u);
+    // diffBox가 이미 난이도를 읽었으면 diffPh는 쓰이지 않으므로 36회 pHash 탐색을 건너뛴다
+    if (base.diffBox) return base;
     let bestPh = base.diffPh, bestScore = Infinity;
     for (let dy = -4; dy <= 4; dy++) for (const hh of [39, 41, 43, 45]) {
         const bar = cropToCanvas(src, r.x, r.y + r.h - 43 * u + dy * u, r.w, hh * u);
@@ -285,7 +287,7 @@ async function applyMatchScreen(info, src, getPreviewSrc) {
             const rank = r => r.dataset.round ? +r.dataset.round : r.classList.contains('banned') ? 10 : 20;
             entry.rows.sort((a, b) => rank(a) - rank(b));
         }
-        if (created || changes.length || shotIndex.versus !== shotHistory.versus.length - 1) showShot(shotHistory.versus.length - 1);
+        if (created || changes.length) showShot(shotHistory.versus.length - 1);
         return { changes, created, partial: !!entry.partial };
     } finally {
         if (preview && !previewStored) URL.revokeObjectURL(preview);

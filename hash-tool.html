@@ -272,11 +272,17 @@
       pump();
     }
 
+    let renderRaf = 0;
+    function scheduleRender() {
+      if (renderRaf) return;
+      renderRaf = requestAnimationFrame(() => { renderRaf = 0; render(); });
+    }
+
     function pump() {
       while (running < CONCURRENCY && queue.length) {
         const it = queue.shift();
         running++;
-        hashItem(it).finally(() => { running--; render(); pump(); });
+        hashItem(it).finally(() => { running--; scheduleRender(); pump(); });
       }
     }
 
@@ -307,6 +313,7 @@
           r = await postImage(it.name, png);
           it.converted = true;
         }
+        if (!items.includes(it)) return;   // 처리 도중 지워졌다
         if (r.ignored) { it.state = 'ignored'; return; }
         it.parts = r.parts;
         it.state = 'done';

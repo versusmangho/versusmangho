@@ -240,11 +240,13 @@
     }
 
     // ── 숫자 ─────────────────
+    // 7자리 숫자는 약 102px 부근에서 끝나므로 오른쪽 여백의 잡픽셀은 보지 않는다
+    const CELL_SCAN_W = Math.min(CELL_W, 114);
     // 칸 하나 → { text, digits: [{ch, ratio}] } / 빈칸·'-'면 null / 모양이 이상하면 { bad }
     function readCell(d, dw, x, y) {
         const minAt = (xx, yy) => { const i = ((y + yy) * dw + x + xx) * 4; return Math.min(d[i], d[i + 1], d[i + 2]); };
         let lastCol = -1, top = CELL_H, bottom = -1;
-        for (let xx = 0; xx < CELL_W; xx++) {
+        for (let xx = 0; xx < CELL_SCAN_W; xx++) {
             for (let yy = 0; yy < CELL_H; yy++) {
                 if (minAt(xx, yy) > INK_MIN) {
                     lastCol = xx;
@@ -274,9 +276,10 @@
     }
 
     // 1 - 정규화 상관, ±1px 흔든 것 중 가장 작은 값 (밀려난 자리는 0으로 채운다)
+    const nccScratch = new Float32Array(CELL_H * BOX_W);
     function bestNcc(g, tpl) {
         let best = Infinity;
-        const s = new Float32Array(g.length);
+        const s = nccScratch.length === g.length ? nccScratch : new Float32Array(g.length);
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
                 let mean = 0;

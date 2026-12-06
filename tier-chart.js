@@ -1,0 +1,141 @@
+/* 티어별 난이도 표 및 복사 기능 (script.js에서 분리).
+   패드(NM·HD·MX)와 스시(SC)는 난이도 체계가 달라서 같은 자로 재야 비교가 된다.
+   버망호 환산 기준: 패드 12 = 스시 2, 13 = 4, 14 = 6, 15 = 8. */
+const TIER_DIFFICULTY = [
+  { tier: "GRAND MASTER", div: "",   pad: null,      sc: [10, 15] },
+  { tier: "MASTER",       div: "",   pad: null,      sc: [8, 15] },
+
+  { tier: "DIAMOND",      div: "I",  pad: null,      sc: [8, 15] },
+  { tier: "DIAMOND",      div: "II", pad: [15, 15],  sc: [8, 15] },
+  { tier: "DIAMOND",      div: "III",pad: [15, 15],  sc: [8, 15] },
+  { tier: "DIAMOND",      div: "IV", pad: [15, 15],  sc: [6, 11] },
+
+  { tier: "PLATINUM",     div: "I",  pad: [14, 15],  sc: [6, 9] },
+  { tier: "PLATINUM",     div: "II", pad: [13, 15],  sc: [4, 9] },
+  { tier: "PLATINUM",     div: "III",pad: [13, 15],  sc: [4, 7] },
+  { tier: "PLATINUM",     div: "IV", pad: [12, 15],  sc: [2, 7] },
+
+  { tier: "GOLD",         div: "I",  pad: [12, 14],  sc: [2, 7] },
+  { tier: "GOLD",         div: "II", pad: [11, 13],  sc: [1, 5] },
+  { tier: "GOLD",         div: "III",pad: [11, 13],  sc: [1, 5] },
+  { tier: "GOLD",         div: "IV", pad: [10, 12],  sc: [1, 3] },
+
+  { tier: "SILVER",       div: "I",  pad: [9, 12],   sc: [1, 3] },
+  { tier: "SILVER",       div: "II", pad: [8, 11],   sc: [1, 1] },
+  { tier: "SILVER",       div: "III",pad: [7, 11],   sc: [1, 1] },
+  { tier: "SILVER",       div: "IV", pad: [7, 11],   sc: [1, 1] },
+
+  { tier: "BRONZE",       div: "I",  pad: [7, 11],   sc: [1, 1] },
+  { tier: "BRONZE",       div: "II", pad: [7, 10],   sc: null },
+  { tier: "BRONZE",       div: "III",pad: [7, 10],   sc: null },
+  { tier: "BRONZE",       div: "IV", pad: [6, 10],   sc: null },
+
+  { tier: "IRON",         div: "I",  pad: [5, 9],    sc: null },
+  { tier: "IRON",         div: "II", pad: [4, 8],    sc: null },
+  { tier: "IRON",         div: "III",pad: [3, 7],    sc: null },
+  { tier: "IRON",         div: "IV", pad: [1, 6],    sc: null },
+];
+
+function formatTierCopyText(x) {
+  const head = x.div ? `${x.tier}(${x.div})` : x.tier;
+  const fmtRange = (label, range) => {
+    if (!Array.isArray(range) || range.length < 2) return `${label} -`;
+    const a = range[0], b = range[1];
+    if (a == null || b == null) return `${label} -`;
+    return (a === b) ? `${label} ${a}레벨` : `${label} ${a}~${b}레벨`;
+  };
+  return `${head}: ${fmtRange("패드", x.pad)}, ${fmtRange("스시", x.sc)}`;
+}
+
+const TIER_LEVEL_MAX = 15;
+const TIER_SC_ORIGIN = 11;
+
+const tierPadX = (lv) => (lv <= TIER_SC_ORIGIN ? lv : TIER_SC_ORIGIN + (lv - TIER_SC_ORIGIN) * 2);
+const tierScX = (lv) => TIER_SC_ORIGIN + lv;
+const TIER_X_MAX = tierScX(TIER_LEVEL_MAX);
+const tierPct = (x) => (x / TIER_X_MAX) * 100;
+const tierAxisX = (kind, lv) => (kind === 'pad' ? tierPadX(lv) : tierScX(lv));
+
+function tierOutOfBoundsHtml(kind) {
+  return kind === 'pad'
+    ? `<div class="tier-oob" style="left:${tierPct(tierPadX(TIER_LEVEL_MAX))}%;right:0"></div>`
+    : `<div class="tier-oob" style="left:0;width:${tierPct(TIER_SC_ORIGIN)}%"></div>`;
+}
+
+function tierBarHtml(kind, label, range) {
+  const head = `<span class="tier-bar-kind">${label}</span>`;
+  const oob = tierOutOfBoundsHtml(kind);
+  if (!Array.isArray(range) || range.length < 2 || range[0] == null) {
+    return `<div class="tier-bar">${head}<div class="tier-track">${oob}<span class="tier-none">해당 없음</span></div></div>`;
+  }
+  const a = range[0], b = range[1];
+  const left = tierPct(tierAxisX(kind, a - 1));
+  const width = tierPct(tierAxisX(kind, b)) - left;
+  const text = (a === b) ? `${a}` : `${a}~${b}`;
+  return `<div class="tier-bar">${head}<div class="tier-track">${oob}` +
+         `<div class="tier-fill ${kind}" style="left:${left}%;width:${width}%"><span>${text}</span></div>` +
+         `</div></div>`;
+}
+
+function tierRowHtml(x, idx) {
+  const name = x.div ? `${x.tier} ${x.div}` : x.tier;
+  return `<div class="tier-row tier-entry" data-tier="${escapeHtml(x.tier)}" data-tier-idx="${idx}" role="button" tabindex="0" title="클릭하면 복사됩니다">` +
+           `<div class="tier-name"><span>${escapeHtml(name)}</span></div>` +
+           `<div class="tier-bars">${tierBarHtml('pad', '패드', x.pad)}${tierBarHtml('sc', '스시', x.sc)}</div>` +
+         `</div>`;
+}
+
+function tierTicksHtml(kind) {
+  let out = '';
+  for (let n = 1; n <= TIER_LEVEL_MAX; n++) {
+    const center = (tierAxisX(kind, n - 1) + tierAxisX(kind, n)) / 2;
+    const parity = (n % 2 === 1) ? ' t-odd' : ' t-even';
+    out += `<span class="tier-tick${parity}" style="left:${tierPct(center)}%">${n}</span>`;
+  }
+  return out;
+}
+
+function renderTierChart() {
+  const host = document.getElementById('tier-chart');
+  if (!host) return;
+  const axisBar = (kind, label) =>
+    `<div class="tier-bar"><span class="tier-bar-kind">${label}</span><div class="tier-ticks ${kind}">${tierTicksHtml(kind)}</div></div>`;
+  const scale = `<div class="tier-row tier-scale"><div class="tier-name tier-scale-label">레벨</div>` +
+                `<div class="tier-bars">${axisBar('pad', '패드')}${axisBar('sc', '스시')}</div></div>`;
+  host.innerHTML = scale + TIER_DIFFICULTY.map(tierRowHtml).join('');
+}
+
+function initTierUI() {
+  const host = document.getElementById('tier-chart');
+  const msg = document.getElementById('tier-copy-msg');
+  if (!host) return;
+  renderTierChart();
+
+  const activate = (row) => {
+    const x = TIER_DIFFICULTY[parseInt(row.dataset.tierIdx, 10)];
+    if (!x) return;
+    const text = formatTierCopyText(x);
+    copyToClipboard(text).then(() => {
+      showInlineMsg(msg, '복사됨 — ' + text);
+      row.classList.remove('copied');
+      void row.offsetWidth;
+      row.classList.add('copied');
+    }).catch(() => {
+      showInlineMsg(msg, '복사에 실패했습니다');
+    });
+  };
+
+  host.addEventListener('click', (e) => {
+    const row = e.target.closest('.tier-row[data-tier-idx]');
+    if (row) activate(row);
+  });
+  host.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const row = e.target.closest('.tier-row[data-tier-idx]');
+    if (!row) return;
+    e.preventDefault();
+    activate(row);
+  });
+}
+
+initTierUI();

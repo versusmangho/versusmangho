@@ -5,8 +5,10 @@
     'use strict';
 
     const esc = global.VMH.escapeHtml;
-    const BUTTONS = [4, 5, 6, 8];
-    const PATTERNS = ['NM', 'HD', 'MX', 'SC'];
+    const Reader = global.VMH.ScanReader;
+    const ScanExport = global.VMH.ScanExport;
+    const BUTTONS = Reader ? Reader.BUTTONS : [4, 5, 6, 8];
+    const PATTERNS = Reader ? Reader.PATTERNS : ['NM', 'HD', 'MX', 'SC'];
     const SECTION_OPTIONS = [
         { key: 'kpi', label: '핵심 요약' },
         { key: 'summary', label: '포인트 변화' },
@@ -358,9 +360,7 @@
     }
 
     function buildExportSheet(rows, sections, ctx, isLight) {
-        const now = new Date();
-        const pad2 = (n) => String(n).padStart(2, '0');
-        const dateText = now.getFullYear() + '.' + pad2(now.getMonth() + 1) + '.' + pad2(now.getDate());
+        const dateText = ScanExport.dateText();
         const filterText = ctx.filterText || '';
         const bodyHtml = renderSectionsHtml(rows, sections, ctx, true);
         if (!bodyHtml) return null;
@@ -389,10 +389,6 @@
     }
 
     async function exportStatsImage(rows, sections, ctx, mode, onMsg) {
-        if (typeof global.html2canvas !== 'function') {
-            onMsg('html2canvas를 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 새로고침하세요.', 'warn');
-            return;
-        }
         if (!rows.length) {
             onMsg('통계 이미지로 만들 기록을 하나 이상 선택하세요.', 'warn');
             return;
@@ -404,45 +400,20 @@
             return;
         }
         onMsg('통계 이미지 만드는 중…', '');
-        document.body.appendChild(sheet);
         try {
-            const imgs = Array.from(sheet.querySelectorAll('img'));
-            await Promise.all(imgs.map(img => img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
-            const canvas = await global.html2canvas(sheet, {
-                backgroundColor: isLight ? '#f8fafc' : '#0f172a',
-                scale: 2,
-                useCORS: true,
-                logging: false
+            const msg = await ScanExport.renderSheetToImage(sheet, {
+                mode,
+                isLight,
+                filenamePrefix: '성과통계',
+                dj: ctx.dj || 'record',
+                copyLabel: '통계 이미지를 클립보드에 복사했습니다 (' + rows.length + '건 기준)',
+                saveLabel: '통계 이미지를 저장했습니다 (' + rows.length + '건 기준)',
+                copyUnsupportedMsg: '이 브라우저에서는 이미지 복사를 지원하지 않습니다 — 통계 저장을 이용하세요'
             });
-            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-            if (!blob) throw new Error('이미지 생성에 실패했습니다');
-
-            if (mode === 'copy') {
-                if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
-                    throw new Error('이 브라우저에서는 이미지 복사를 지원하지 않습니다 — 통계 저장을 이용하세요');
-                }
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                onMsg('통계 이미지를 클립보드에 복사했습니다 (' + rows.length + '건 기준)', 'ok');
-            } else {
-                const now = new Date();
-                const pad2 = (n) => String(n).padStart(2, '0');
-                const ymd = now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate());
-                const safeDj = (ctx.dj || 'record').replace(/[\\/:*?"<>|\s]+/g, '_');
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = '성과통계_' + safeDj + '_' + ymd + '.png';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 5000);
-                onMsg('통계 이미지를 저장했습니다 (' + rows.length + '건 기준)', 'ok');
-            }
+            onMsg(msg, 'ok');
         } catch (e) {
             console.error('[ScanStats] export', e);
             onMsg('통계 이미지화 실패: ' + (e && e.message ? e.message : e), 'warn');
-        } finally {
-            sheet.remove();
         }
     }
 

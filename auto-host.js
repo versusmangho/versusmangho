@@ -112,6 +112,7 @@
         state.unready = 0; state.p2Streak = 0; state.p2Ready = 0; state.p2Told = false;
         state.askPending = false; state.vsStreak = 0; state.songDone = false;
         state.disbandStreak = 0;
+        state.restartPending = false; state.restartSubmitted = false; state.restartLabel = '';
         state.problemPending = false;
     }
     function assertWork() {
@@ -265,10 +266,12 @@
     /* 한 줄 보내기 — 클립보드에 넣고 붙여넣는다. 한 글자씩 치면 한글 입력기를 거쳐야 하고 훨씬 느리다.
        채팅칸이 열린 것을 눈으로 본 뒤에만 붙여넣는다 (안 열렸는데 치면 엉뚱한 곳에 들어간다) */
     async function sendChat(text, chat) {
-        await clip(text);
         if (!await openChat(chat)) stop('채팅칸이 열리지 않았습니다');
+        await clip(text);
         await key('paste');
         await sleep(STEP_MS);
+        const g = await frame();
+        if (!g || !chat.open(g.frame, g.W, g.H)) stop('전송 직전 채팅칸이 닫혔습니다');
         await key('enter');
     }
 
@@ -358,7 +361,7 @@
         if (opts.chat || isP2) {
             const text = chatText(order, seats2, after.youRow, target);
             if (text) {
-                try { await sendChat(text, LOBBY_CHAT); } catch (e) { stop(done + ' — ' + e.message); }
+                try { await sendChat(text, LOBBY_CHAT); } catch (e) { if (e.cancelled) throw e; stop(done + ' — ' + e.message, e.focus); }
                 done += ' · 채팅 안내';
                 if (isP2) state.p2Told = true;   // 2픽 안내를 이미 했다 — watchP2가 한 번 더 하지 않게
             }
@@ -524,6 +527,7 @@
         for (let i = 0; i < CLEAR_ROUNDS; i++) {
             if (!(await createBox(which))[which]) break;
             for (let k = 0; k < CLEAR_KEYS; k++) await key('backspace');
+            await sleep(STEP_MS);
         }
         if ((await createBox(which))[which]) stop(CR_NAME[which] + ' 칸을 비우지 못했습니다');
         await key('paste');
@@ -634,7 +638,7 @@
         state.restartPending = false; state.restartTries = 0; state.restartRetryAt = 0;   // 방이 있다 — 다시 만들던 것은 끝났다
         state.restartSubmitted = false;
         state.restartLabel = '';
-        if (back) state.readyRetryAt = 0;   // 새 판 — 레디를 곧바로 다시 볼 수 있게
+        if (back) { state.readyRetryAt = 0; state.askPending = true; state.askTries = 0; state.askRetryAt = 0; }   // 새 판 — 레디와 방장 요청을 놓치지 않게
         // 오류 알림도 평소와 같은 도우미·공유·채팅 확인을 거친다.
         // 메뉴/플레이 화면에서는 누르지 않고, 로비가 확인된 다음 기회에 보낸다.
         if (state.problemPending && Date.now() >= state.problemRetryAt && ready()) {
@@ -669,7 +673,6 @@
         // (게임 창이 앞에 없어 못 보냈으면 askPending으로 남겨 두고 다음 로비 프레임에 다시 한다)
         // 채팅칸이 안 열려 멈췄으면 ASK_RETRY_MS 뒤에 다시 (ASK_TRIES번까지) — 이 한 번이 빠지면 방장이 안 돌아와
         // 봇 순환이 여기서 끊긴다
-        if (back) { state.askPending = true; state.askTries = 0; state.askRetryAt = 0; }
         if (state.askPending && marks.youRow > 0 && Date.now() >= state.askRetryAt && ready()) {
             state.askPending = false;
             run(askHost, '방장을 넘겨 달라고 알리는 중…', () => { state.askPending = true; }, () => {
@@ -781,8 +784,8 @@
                 const again = onFail ? onFail() !== false : false;
                 if (note !== state.lastFail) log('자동 방장 ' + note + (again ? ' — 잠시 뒤 다시 해 봅니다' : ''), 'warn');
                 state.lastFail = note;
-                // 취소·포커스 대기는 제외한다. 같은 문제의 자동 재시도는 1분 안에 재전송하지 않는다.
-                if (!state.problemSentAt || Date.now() - state.problemSentAt >= 60000) state.problemPending = true;
+                // 취소·포커스 대기·자동 재시도 예정은 제외한다. 같은 문제의 안내는 1분 안에 재전송하지 않는다.
+                if (!again && (!state.problemSentAt || Date.now() - state.problemSentAt >= 60000)) state.problemPending = true;
             }
         } finally {
             // 게임을 불러왔으면 원래 쓰던 창으로 돌려놓는다 (그새 직접 다른 창으로 옮겼으면 도우미가 그대로 둔다)
@@ -860,6 +863,9 @@
         if (missing.length > 0) {
             el.innerHTML = '<span class="bot-status-tag warn">준비 필요</span><span class="bot-status-text">필요: ' + missing.join(', ') + '</span>'
                 + (last ? '<span class="bot-status-last">' + last + '</span>' : '');
+        } else if (Hub.isStale && Hub.isStale()) {
+            el.innerHTML = '<span class="bot-status-tag warn">일시 정지</span><span class="bot-status-text">화면이 멈춰 대기 중</span>'
+                + (last ? '<span class="bot-status-last">' + last + '</span>' : '');
         } else {
             el.innerHTML = '<span class="bot-status-tag live">동작 중</span><span class="bot-status-text">' + what + '</span>'
                 + (last ? '<span class="bot-status-last">' + last + '</span>' : '');
@@ -920,8 +926,8 @@
             S.onHelper(render);
             // 성과 스캔 탭처럼 이 탭을 열 때·브라우저로 돌아올 때 찾는다 (웹에서 127.0.0.1을 부르면 권한을 물을 수 있어,
             // 봇을 안 쓰는 사람에게는 묻지 않는다)
-            const look = () => { if (VMH.Tabs.active === 'bot' && !S.state.helper && !S.state.running && !S.state.launching) S.checkHelper(); };
-            VMH.Tabs.onChange(look);
+            const look = () => { if (window.VMH && window.VMH.Tabs && window.VMH.Tabs.active === 'bot' && !S.state.helper && !S.state.running && !S.state.launching) S.checkHelper(); };
+            if (window.VMH && window.VMH.Tabs) window.VMH.Tabs.onChange(look);
             window.addEventListener('focus', look);
             look();
         }

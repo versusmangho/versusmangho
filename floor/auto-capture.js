@@ -30,6 +30,7 @@ function setAutoStatus(text, tone = 'idle') {
     const bar = document.getElementById('autoCaptureBar');
     if (bar && bar.classList) bar.classList.toggle('hidden', !text);
     const el = document.getElementById('autoCaptureStatus');
+    if (!el) return;
     const tones = { idle: 'text-slate-400', live: 'text-emerald-400', hit: 'text-blue-400', warn: 'text-yellow-400' };
     el.className = `text-xs font-bold tracking-wide ${tones[tone] || tones.idle}`;
     el.textContent = text;

@@ -1,7 +1,7 @@
 /* 화면 그리기 — 층수 표, 곡 검색, 복사, 보정, 이벤트 연결. */
 
 function binarizeButton(canvas) {
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const data = imageData.data;
     for (let i = 0; i < data.length; i += 4) {
@@ -12,12 +12,12 @@ function binarizeButton(canvas) {
         data[i+3] = 255;
     }
     const newCanvas = document.createElement('canvas'); newCanvas.width = canvas.width; newCanvas.height = canvas.height;
-    newCanvas.getContext('2d').putImageData(imageData, 0, 0);
+    newCanvas.getContext('2d', { willReadFrequently: true }).putImageData(imageData, 0, 0);
     return newCanvas;
 }
 
 function binarizeDifficulty(canvas) {
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const data = imageData.data;
     for (let i = 0; i < data.length; i += 4) {
@@ -28,7 +28,7 @@ function binarizeDifficulty(canvas) {
         data[i+3] = 255;
     }
     const newCanvas = document.createElement('canvas'); newCanvas.width = canvas.width; newCanvas.height = canvas.height;
-    newCanvas.getContext('2d').putImageData(imageData, 0, 0);
+    newCanvas.getContext('2d', { willReadFrequently: true }).putImageData(imageData, 0, 0);
     return newCanvas;
 }
 
@@ -229,50 +229,43 @@ function updateRow(row, info) {
     row.setAttribute('data-title-id', info.titleId);
     row.dataset.floorName = info.floorName;
     row.dataset.level = info.level;
-    const bL = ['4B', '5B', '6B', '8B'], dL = ['NM', 'HD', 'MX', 'SC'];
-    
-    if (currentMode === 'versus') {
-        // 밴픽 표시는 곡 인식 결과가 아니라 슬롯에 붙은 것이므로 Recheck로 다시 그려도 유지한다
-        const marks = ['played', 'banned'].filter(c => row.classList.contains(c));
-        row.className = 'track-row rounded-2xl opacity-100 shadow-xl relative glass flex flex-col items-center text-center p-4 space-y-3';
-        row.classList.add(...marks);
-        row.innerHTML = `
-            <h3 class="font-bold text-white text-sm leading-tight h-10 flex items-center justify-center overflow-hidden">${escapeHtml(info.name)}</h3>
-            <div class="relative group w-full aspect-square overflow-hidden rounded-xl border border-slate-800 shadow-md">
-                ${jacketHtml(info, 'w-full h-full', '3.5rem')}
-                <div class="absolute inset-x-0 bottom-0 bg-black/60 backdrop-blur-sm rounded-b-xl p-1 floor-area transition-all duration-300 flex items-center justify-center" style="background-color: ${getDifficultyBgColor(info.level, info.difficulty, info.floor)}">
-                    <p class="floor-value text-xl font-black text-white">${circledLevel(info.level)} ${escapeHtml(info.floorName)}</p>
-                </div>
+    // 밴픽 표시는 곡 인식 결과가 아니라 슬롯에 붙은 것이므로 Recheck로 다시 그려도 유지한다
+    const marks = ['played', 'banned'].filter(c => row.classList.contains(c));
+    row.className = 'track-row rounded-2xl opacity-100 shadow-xl relative glass flex flex-col items-center text-center p-4 space-y-3';
+    row.classList.add(...marks);
+    row.innerHTML = `
+        <h3 class="font-bold text-white text-sm leading-tight h-10 flex items-center justify-center overflow-hidden">${escapeHtml(info.name)}</h3>
+        <div class="relative group w-full aspect-square overflow-hidden rounded-xl border border-slate-800 shadow-md">
+            ${jacketHtml(info, 'w-full h-full', '3.5rem')}
+            <div class="absolute inset-x-0 bottom-0 bg-black/60 backdrop-blur-sm rounded-b-xl p-1 floor-area transition-all duration-300 flex items-center justify-center" style="background-color: ${getDifficultyBgColor(info.level, info.difficulty, info.floor)}">
+                <p class="floor-value text-xl font-black text-white">${circledLevel(info.level)} ${escapeHtml(info.floorName)}</p>
             </div>
-            <div class="flex items-center space-x-1 w-full">
-                ${renderPatternSelectsHtml(info.button, info.difficulty, 'flex-1 px-1 py-1 text-xs')}
-            </div>
-            <div class="tags-container w-full min-h-[40px] flex-1">${getSongTagsHtml(info.titleId, info.button, info.difficulty)}</div>
-            <div class="flex items-center space-x-1 w-full pt-1">
-                <button class="recheck-btn flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1.5 rounded-md uppercase font-bold tracking-tighter" onclick="event.stopPropagation(); handleRecheck(this)">Recheck</button>
-                <button class="copy-btn flex-1 bg-blue-900/40 hover:bg-blue-800/60 text-blue-300 text-xs py-1.5 rounded-md uppercase font-bold tracking-tighter border border-blue-700/50" onclick="event.stopPropagation(); copyRowInfo(this)">Copy</button>
-                <button class="memo-btn flex-none bg-amber-900/30 hover:bg-amber-800/50 text-amber-300 text-xs px-2.5 py-1.5 rounded-md font-bold" title="패턴 메모 (자작 태그)" onclick="event.stopPropagation(); openMemoFromRow(this)">✎</button>
-            </div>
-        `;
-    } else {
-        row.className = 'track-row p-5 rounded-2xl flex items-center justify-between opacity-100 shadow-xl relative glass';
-        row.innerHTML = `<div class="flex items-center space-x-5">${jacketHtml(info, 'w-20 h-20 flex-none rounded-xl border border-slate-800 shadow-md', '1.75rem')}<div><h3 class="font-bold text-white text-xl leading-tight mb-1">${escapeHtml(info.name)}</h3><div class="tags-container">${getSongTagsHtml(info.titleId, info.button, info.difficulty)}</div><div class="flex items-center space-x-1.5 mt-2.5">${renderPatternSelectsHtml(info.button, info.difficulty, 'px-2 py-1 text-[11px]')}<button class="recheck-btn ml-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] px-2.5 py-1 rounded-md uppercase font-bold tracking-tighter" onclick="event.stopPropagation(); handleRecheck(this)">Recheck</button></div></div></div><div class="text-right flex flex-col items-end"><p class="text-[10px] text-slate-500 uppercase font-black tracking-widest mb-1">Floor Intensity</p><div class="floor-area transition-all duration-300 flex items-center" style="border-radius: 12px; padding: 6px 12px; background-color: ${getDifficultyBgColor(info.level, info.difficulty, info.floor)}"><p class="floor-value text-3xl font-black text-white">${circledLevel(info.level)} ${escapeHtml(info.floorName)}</p></div></div>`;
-    }
+        </div>
+        <div class="flex items-center space-x-1 w-full">
+            ${renderPatternSelectsHtml(info.button, info.difficulty, 'flex-1 px-1 py-1 text-xs')}
+        </div>
+        <div class="tags-container w-full min-h-[40px] flex-1">${getSongTagsHtml(info.titleId, info.button, info.difficulty, 'justify-center')}</div>
+        <div class="flex items-center space-x-1 w-full pt-1">
+            <button class="recheck-btn flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1.5 rounded-md uppercase font-bold tracking-tighter" onclick="event.stopPropagation(); handleRecheck(this)">Recheck</button>
+            <button class="copy-btn flex-1 bg-blue-900/40 hover:bg-blue-800/60 text-blue-300 text-xs py-1.5 rounded-md uppercase font-bold tracking-tighter border border-blue-700/50" onclick="event.stopPropagation(); copyRowInfo(this)">Copy</button>
+            <button class="memo-btn flex-none bg-amber-900/30 hover:bg-amber-800/50 text-amber-300 text-xs px-2.5 py-1.5 rounded-md font-bold" title="패턴 메모 (자작 태그)" aria-label="패턴 메모" onclick="event.stopPropagation(); openMemoFromRow(this)">✎</button>
+        </div>
+    `;
     updateSelectColors(row.querySelector('.btn-select'), row.querySelector('.diff-select'));
     renderRoundBadge(row); // Recheck으로 카드를 다시 그려도 라운드 표시 유지
 }
 
 function copyRowInfo(btn) {
     const row = btn.closest('.track-row');
-    const title = row.querySelector('h3').innerText;
+    const title = row.querySelector('h3').textContent.trim();
     const button = row.querySelector('.btn-select').value;
     const diff = row.querySelector('.diff-select').value;
-    const floorName = row.dataset.floorName || row.querySelector('.floor-value').innerText;
+    const floorName = row.dataset.floorName || row.querySelector('.floor-value').textContent.trim();
     const levelChar = circledLevel(row.dataset.level);
     const floor = levelChar ? `${levelChar} ${floorName}` : floorName;
     
     const tagsContainer = row.querySelector('.tags-container');
-    const tags = tagsContainer ? Array.from(tagsContainer.querySelectorAll('span:not(.memo-tag):not(.my-record-tag)')).map(s => s.innerText).join(' ') : '';
+    const tags = tagsContainer ? Array.from(tagsContainer.querySelectorAll('span:not(.memo-tag):not(.my-record-tag)')).map(s => s.textContent.trim()).join(' ') : '';
     
     const text = `${title} ${button} ${diff} ${floor}${tags ? ' ' + tags : ''}`;
     copyTextWithMessage(text);
@@ -469,18 +462,30 @@ function renderSongSearchResults() {
     box.classList.remove('hidden');
 }
 
+function updateSongSearchActive(box, prevIdx, nextIdx) {
+    const items = box.querySelectorAll('.song-search-item');
+    if (prevIdx >= 0 && items[prevIdx]) items[prevIdx].classList.remove('is-active');
+    if (nextIdx >= 0 && items[nextIdx]) {
+        items[nextIdx].classList.add('is-active');
+        items[nextIdx].scrollIntoView({ block: 'nearest' });
+    }
+}
+
 function handleSongSearchKeydown(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     const box = document.getElementById('songSearchResults');
     if (box.classList.contains('hidden') || songSearchMatches.length === 0) return;
 
     if (e.key === 'ArrowDown') {
         e.preventDefault();
+        const prev = songSearchActiveIndex;
         songSearchActiveIndex = (songSearchActiveIndex + 1) % songSearchMatches.length;
-        renderSongSearchResults();
+        updateSongSearchActive(box, prev, songSearchActiveIndex);
     } else if (e.key === 'ArrowUp') {
         e.preventDefault();
+        const prev = songSearchActiveIndex;
         songSearchActiveIndex = (songSearchActiveIndex - 1 + songSearchMatches.length) % songSearchMatches.length;
-        renderSongSearchResults();
+        updateSongSearchActive(box, prev, songSearchActiveIndex);
     } else if (e.key === 'Enter') {
         e.preventDefault();
         const idx = songSearchActiveIndex >= 0 ? songSearchActiveIndex : 0;
@@ -517,15 +522,22 @@ document.addEventListener('click', (e) => {
 async function handleRecheck(btn) {
     const r = btn.closest('.track-row'); if (!r || !r.matches) return;
     r.matchIndex = (r.matchIndex + 1) % Math.min(r.matches.length, 10);
-    if (currentMode === 'general') {
-        const context = floorWorkContext(), request = r.renderRequest = (r.renderRequest || 0) + 1;
-        const m = r.matches[r.matchIndex], d = await ensureSongData(m.id);
-        if (floorWorkCurrent(context) && r.renderRequest === request) updateGeneralRow(r, d, m.id);
+    const prevText = btn.textContent;
+    btn.disabled = true; btn.textContent = '조회 중…';
+    try {
+        if (currentMode === 'general') {
+            const context = floorWorkContext(), request = r.renderRequest = (r.renderRequest || 0) + 1;
+            const m = r.matches[r.matchIndex], d = await ensureSongData(m.id);
+            if (floorWorkCurrent(context) && r.renderRequest === request) updateGeneralRow(r, d, m.id);
+        } else {
+            await displayMatch(r, r.matchIndex);
+        }
+    } finally {
+        if (btn.isConnected) { btn.disabled = false; btn.textContent = prevText; }
     }
-    else displayMatch(r, r.matchIndex);
 }
 
-function createLoadingRow(index) {
+function createLoadingRow() {
     const d = document.createElement('div'); 
     if (currentMode === 'versus') {
         d.className = 'track-row p-4 rounded-2xl flex flex-col items-center opacity-50 glass space-y-3';
@@ -567,14 +579,14 @@ VMH.Floor = {
         }
         if (!best) return null;
         const lv = circledLevel(best.dataset.level);
-        const floorName = best.dataset.floorName || best.querySelector('.floor-value')?.innerText || '';
+        const floorName = best.dataset.floorName || best.querySelector('.floor-value')?.textContent?.trim() || '';
         const tagBox = best.querySelector('.tags-container');
         return {
             round: Number(best.dataset.round),
-            title: best.querySelector('h3')?.innerText || '',
+            title: best.querySelector('h3')?.textContent?.trim() || '',
             pattern: [best.querySelector('.btn-select')?.value, best.querySelector('.diff-select')?.value].filter(Boolean).join(' '),
             floor: (lv ? lv + ' ' : '') + floorName,
-            tags: tagBox ? Array.from(tagBox.querySelectorAll('span:not(.memo-tag):not(.my-record-tag)')).map(s => s.innerText).join(' ') : ''
+            tags: tagBox ? Array.from(tagBox.querySelectorAll('span:not(.memo-tag):not(.my-record-tag)')).map(s => s.textContent.trim()).join(' ') : ''
         };
     }
 };

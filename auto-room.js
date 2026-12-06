@@ -434,14 +434,16 @@
         const suspects = [];
         if (newDue) {
             // (READY를 바꾼 사람 잇기는 placeRows가 매 프레임 이미 했다 — 여기 남은 것은 정말 처음 보는 명패다)
+            const addedIds = [];
             for (const row of unknownPlates) {
                 const seq = room.autoSeq;
                 row.id = resolveId(row);
                 // 새 id를 만들었는데 장부에 아바타가 같은 사람이 있다 — 한 사람이 둘로 갈렸을 수 있다 (의심 장면)
                 if (row.id && room.autoSeq !== seq) {
-                    const like = lookalikes(row, row.id, knownIds);
+                    const like = lookalikes(row, row.id, knownIds.concat(addedIds));
                     if (like.length) suspects.push({ kind: 'split', note: '새 ' + row.id + ' — 장부에 비슷한 명패 ' + like.join(', '), ids: like.concat(row.id), diagnostic: identityDiagnostic(row, prevSlots) });
                 }
+                if (row.id) addedIds.push(row.id);
             }
             rememberSlots(steady);   // 새로 올린 사람도 다음 프레임부터 자리로 이어진다
         }
@@ -590,7 +592,11 @@
         Room.mergeNameSamples(fp, L.fp);
         if (!L.fp.art && O.fp.art) fp.art = O.fp.art;
         if (O.fp.animated || L.fp.animated) fp.animated = true;
-        if (!fp.artAvg && O.fp.artAvg) { fp.artAvg = O.fp.artAvg; fp.artN = O.fp.artN; }
+        if (fp.artAvg) fp.artAvg = fp.artAvg.slice();
+        if (O.fp.artAvg) {
+            if (!fp.artAvg) { fp.artAvg = O.fp.artAvg.slice(); fp.artN = O.fp.artN; }
+            else Room.mergeArt(fp, O.fp);
+        }
         const lvs = [K.fp, D.fp].filter(f => f.lv != null).sort((x, y) => (y.lvAt || 0) - (x.lvAt || 0));
         if (lvs.length) { fp.lv = lvs[0].lv; fp.lvAt = lvs[0].lvAt; } else { delete fp.lv; delete fp.lvAt; }
         const apart = [...new Set([...(K.apart || []), ...(D.apart || [])])].filter(id => id !== keep && id !== drop);
@@ -627,7 +633,7 @@
             if (ev.chooser !== undefined) ev.chooser = ren(ev.chooser);
             if (ev.opponent !== undefined) ev.opponent = ren(ev.opponent);
         }
-        selected = selected.map(ren);
+        selected = [...new Set(selected.map(ren))];
         if (room.botId === drop) room.botId = keep;
 
         // 인식 쪽 상태의 id도
@@ -766,6 +772,7 @@
         }
         const pa = room.players.find(p => p.nickname === a), pb = room.players.find(p => p.nickname === b);
         if (!pa || !pb) { room = undoStack.pop(); return { failed: true }; }
+        if (typeof updateAverageWaitersStat === 'function') updateAverageWaitersStat();
         const [chooser, opponent] = calculateScore(pa).score >= calculateScore(pb).score ? [a, b] : [b, a];
 
         if (!recordMatch(chooser, opponent)) { room = undoStack.pop(); return { failed: true }; }
@@ -973,6 +980,7 @@
             // 수신을 잠깐 끄거나 연결을 다시 잡아도 같은 판이다. 다음 로비가 확인될 때만 판 잠금을 푼다.
             Object.assign(state, { rosterKey: null, rosterCount: 0, pairPrev: null, pairCount: 0, pairArt: {}, lobbyCount: 0, pairFailed: false, lobbyStreak: 0, awayStreak: 0, backPending: false });
             resetDelays();
+            if (window.VMH && window.VMH.Incidents) window.VMH.Incidents.forget();
             setStatus(running ? '화면 공유를 층수 측정기에만 주는 중 — 옵션 탭에서 바꿀 수 있습니다'
                               : '게임 화면을 연결하면 입·퇴장과 대진이 자동으로 기록됩니다', 'idle');
         } else if (!wasReceiving) {

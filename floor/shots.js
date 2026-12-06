@@ -59,7 +59,7 @@ window.addEventListener('paste', async (e) => {
     if (e.target && (e.target.closest('input, textarea, [contenteditable="true"]'))) return;
     const now = Date.now(); if (isProcessing) return;
     if (now - (window.lastProcessTime || 0) < COOLDOWN_MS) { showTemporaryMessage("쿨다운 중..."); return; }
-    const items = e.clipboardData.items;
+    const items = e.clipboardData?.items || [];
     for (let item of items) {
         if (item.type.indexOf('image') !== -1) {
             const blob = item.getAsFile();
@@ -88,9 +88,20 @@ window.addEventListener('paste', async (e) => {
    force: 동일 이미지 검사를 건너뛴다 — 일망호 방 화면은 자켓이 작아서 곡이 달라도 전체 해시가 같게 나올 수 있다 */
 function analyzeScreenshot(img, force = false) {
     if (isProcessing || !thumbRefs.length) { URL.revokeObjectURL(img.src); return; }
+    if (!img.width || !img.height) { URL.revokeObjectURL(img.src); showTemporaryMessage('이 이미지는 분석할 수 없습니다'); return; }
     const prev = document.getElementById('screenshotPreview'), cont = document.getElementById('screenshotContainer'), drop = document.getElementById('dropZone');
-    const full = document.createElement('canvas'); full.width = img.width; full.height = img.height; full.getContext('2d').drawImage(img, 0, 0);
-    const hash = dHashFromCanvas(full); if (!force && lastImageHash && hamDist(lastImageHash, hash) === 0) { URL.revokeObjectURL(img.src); showTemporaryMessage("동일 이미지"); return; }
+    let hash;
+    try {
+        const full = document.createElement('canvas'); full.width = img.width; full.height = img.height;
+        full.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
+        hash = dHashFromCanvas(full);
+    } catch (err) {
+        URL.revokeObjectURL(img.src);
+        console.error('[Analyze]', err);
+        showTemporaryMessage('이 이미지는 분석할 수 없습니다');
+        return;
+    }
+    if (!force && lastImageHash && hamDist(lastImageHash, hash) === 0) { URL.revokeObjectURL(img.src); showTemporaryMessage("동일 이미지"); return; }
     // 라운드/결과 화면을 붙여넣은 경우: 새 밴픽으로 분석하지 않고 밴·플레이만 표시
     // (밴픽창이 없던 판이면 확인된 곡만으로 카드를 만든다)
     const info = currentMode === 'versus' ? readMatchScreen(img, img.width, img.height, currentMatchEntry()?.rows || []) : null;
@@ -108,6 +119,14 @@ function analyzeScreenshot(img, force = false) {
     // 분석이 터져도 isProcessing이 풀려야 다음 붙여넣기가 먹는다.
     // (아주 작은 그림처럼 게임 스샷이 아닌 것을 붙여넣으면 좌표 계산이 깨질 수 있다)
     processImage(img, hash)
-        .catch(err => { URL.revokeObjectURL(img.src); lastImageHash = null; console.error('[Analyze]', err); showTemporaryMessage('이 이미지는 분석할 수 없습니다'); })
+        .catch(err => {
+            URL.revokeObjectURL(img.src);
+            lastImageHash = null;
+            if (prev && prev.src === img.src) { prev.removeAttribute('src'); cont.style.display = 'none'; }
+            if (shotHistory[currentMode].length) showShot(shotIndex[currentMode]);
+            else { resultList.innerHTML = ''; if (drop) drop.style.display = ''; }
+            console.error('[Analyze]', err);
+            showTemporaryMessage('이 이미지는 분석할 수 없습니다');
+        })
         .finally(() => { isProcessing = false; });
 }

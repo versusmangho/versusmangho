@@ -28,7 +28,7 @@ async function test(name, run) {
     await test('탭 주소와 잘못된 탭 호출은 선택자를 깨거나 본문을 숨기지 않는다', () => {
         const panels = ['match', 'floor'].map(tabPanel => ({ dataset: { tabPanel } }));
         const ctx = context({ location: { hash: '#\\' }, localStorage: { getItem: () => null },
-            document: { body: { dataset: {} }, getElementById: () => null,
+            document: { body: { dataset: {} }, getElementById: () => null, addEventListener() {},
                 querySelectorAll: selector => selector === '[data-tab-panel]' ? panels : [] } });
         vm.runInContext(read('lib/tabs.js'), ctx);
         ctx.VMH.Tabs.init(); assert.equal(ctx.VMH.Tabs.active, 'match');

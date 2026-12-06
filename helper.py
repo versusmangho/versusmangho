@@ -40,7 +40,7 @@ import urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = 9                              # 9: Netlify 웹 주소 연결 허용
+VERSION = 10                             # 10: 64비트 트레이 핸들·SendInput 오류코드·중복 실행 로그 보존 수정
 HOST = '127.0.0.1'
 DEFAULT_PORT = 8777                      # 웹 페이지가 http://127.0.0.1:8777 로 부른다 — 바꾸면 scan/app.js의 HELPER_URL도
 FROZEN = getattr(sys, 'frozen', False)   # PyInstaller로 만든 exe
@@ -129,25 +129,26 @@ if IS_WIN:
     user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     user32.AttachThreadInput.argtypes = (wintypes.DWORD, wintypes.DWORD, wintypes.BOOL)
-    _k32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    _k32.OpenProcess.restype = wintypes.HANDLE
-    _k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    _k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
-    _k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
     # 제목뿐 아니라 실행 파일도 확인한다. 프로세스를 확인할 수 없으면 입력하지 않는다.
     focus_saved = {'prev': None}   # 게임을 불러오기 전에 앞에 있던 창 — restore가 돌려놓는다
 
     def window_exe(hwnd):
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        h = _k32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+        h = kernel32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             return ''
         try:
             buf, size = ctypes.create_unicode_buffer(520), wintypes.DWORD(520)
-            return buf.value if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ''
+            return buf.value if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ''
         finally:
-            _k32.CloseHandle(h)
+            kernel32.CloseHandle(h)
 
     def is_game_window(hwnd):
         if not hwnd or not user32.IsWindow(hwnd) or not is_game(window_title(hwnd)):
@@ -174,7 +175,7 @@ if IS_WIN:
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)   # SW_RESTORE
         fg = user32.GetForegroundWindow()
-        me = _k32.GetCurrentThreadId()
+        me = kernel32.GetCurrentThreadId()
         fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
         attached = bool(fg_tid and fg_tid != me and user32.AttachThreadInput(me, fg_tid, True))
         try:
@@ -223,10 +224,14 @@ if IS_WIN:
 
     def press(key, hold_ms):
         keys = COMBOS[key] if key in COMBOS else [KEYS[key]]
-        pressed, ok = [], True
+        pressed, ok, err_code = [], True, 0
         try:
             for scan, ext in keys:
-                if not foreground_is_game() or not send_scan(scan, ext, False):
+                if not foreground_is_game():
+                    ok = False
+                    break
+                if not send_scan(scan, ext, False):
+                    err_code = ctypes.get_last_error()
                     ok = False
                     break
                 pressed.append((scan, ext))
@@ -242,14 +247,16 @@ if IS_WIN:
         finally:
             # 두 번째 키 입력이 실패하거나 포커스가 바뀌어도 Ctrl 등을 반드시 해제한다.
             for scan, ext in reversed(pressed):
-                ok = send_scan(scan, ext, True) and ok
-        return ok
+                if not send_scan(scan, ext, True):
+                    if not err_code:
+                        err_code = ctypes.get_last_error()
+                    ok = False
+        return ok, err_code
 
     # ── 클립보드 ───────────────
     # 자동 방장 봇이 인게임 채팅에 붙여넣기로 안내문을 보낸다. 게임 채팅은 한 글자씩 치는 것보다
-    # 붙여넣는 것이 훨씬 빠르고(한글 입력기를 거치지 않는다), 중간에 끊겨도 즐 내용이 반씩 나가지 않는다.
+    # 붙여넣는 것이 훨씬 빠르고(한글 입력기를 거치지 않는다), 중간에 끊겨도 줄 내용이 반씩 나가지 않는다.
     CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
     kernel32.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)
     kernel32.GlobalLock.restype = wintypes.LPVOID
@@ -305,7 +312,7 @@ else:
         return False
 
     def press(key, hold_ms):
-        return False
+        return False, 0
 
     def set_clipboard(text):
         return False
@@ -340,7 +347,9 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _host_ok(self):
-        return (self.headers.get('Host') or '').split(':')[0] in ('localhost', '127.0.0.1')
+        raw = (self.headers.get('Host') or '').strip().lower()
+        host, sep, port = raw.partition(':')
+        return host in ('localhost', '127.0.0.1') and (not sep or port.isdigit())
 
     # CORS 사전 확인 — 웹 페이지(https)가 X-VMH 헤더를 붙여 부르면 브라우저가 먼저 보낸다.
     # Access-Control-Allow-Private-Network: 공개 사이트가 127.0.0.1을 부를 때 Chrome(PNA)이 요구하는 답
@@ -412,8 +421,11 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_HEAD(self):
-        if FROZEN or not self._host_ok():
-            return self._json(403, {'ok': False, 'error': 'forbidden'})
+        if FROZEN or not self._host_ok() or (self.path.startswith('/helper/') and not self._allowed()):
+            self.send_response(403)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         return super().do_HEAD()
 
     def do_POST(self):
@@ -443,10 +455,11 @@ class Handler(SimpleHTTPRequestHandler):
             err = self._focus(data)
             if err:
                 return self._json(200, err)
-            if not press(key, hold):
+            ok, err_code = press(key, hold)
+            if not ok:
                 if not foreground_is_game():
                     return self._json(200, {'ok': False, 'error': 'focus', 'foreground': foreground_title()})
-                return self._json(200, {'ok': False, 'error': 'sendinput', 'code': ctypes.get_last_error()})
+                return self._json(200, {'ok': False, 'error': 'sendinput', 'code': err_code})
         return self._json(200, {'ok': True})
 
     # 맨 앞 창이 게임인지. activate가 참이면(자동 방장 봇) 게임 창을 앞으로 불러와 본다.
@@ -563,7 +576,7 @@ def run_tray(server, port):
     import webbrowser
     from ctypes import wintypes
 
-    u32, s32, k32 = ctypes.windll.user32, ctypes.windll.shell32, ctypes.windll.kernel32
+    u32, s32, k32 = user32, ctypes.WinDLL('shell32', use_last_error=True), kernel32
     LRESULT = ctypes.c_ssize_t
     WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
     u32.DefWindowProcW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -574,9 +587,28 @@ def run_tray(server, port):
     u32.CreatePopupMenu.restype = wintypes.HMENU
     u32.AppendMenuW.argtypes = (wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR)
     u32.TrackPopupMenu.argtypes = (wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.LPVOID)
+    u32.TrackPopupMenu.restype = wintypes.BOOL
+    u32.DestroyMenu.argtypes = (wintypes.HMENU,)
+    u32.DestroyMenu.restype = wintypes.BOOL
+    u32.DestroyWindow.argtypes = (wintypes.HWND,)
+    u32.DestroyWindow.restype = wintypes.BOOL
+    u32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
     u32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    u32.PostQuitMessage.argtypes = (ctypes.c_int,)
+    u32.RegisterWindowMessageW.argtypes = (wintypes.LPCWSTR,)
+    u32.RegisterWindowMessageW.restype = wintypes.UINT
+    u32.LoadIconW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR)
+    u32.LoadIconW.restype = wintypes.HICON
+    u32.GetMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT)
+    u32.GetMessageW.restype = wintypes.BOOL
+    u32.TranslateMessage.argtypes = (ctypes.POINTER(wintypes.MSG),)
+    u32.DispatchMessageW.argtypes = (ctypes.POINTER(wintypes.MSG),)
+    u32.DispatchMessageW.restype = LRESULT
     s32.ExtractIconW.restype = wintypes.HICON
     s32.ExtractIconW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT)
+    s32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.c_void_p)
+    s32.Shell_NotifyIconW.restype = wintypes.BOOL
+    k32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
     k32.GetModuleHandleW.restype = wintypes.HMODULE
 
     class WNDCLASSW(ctypes.Structure):
@@ -671,8 +703,19 @@ def main():
     nums = [a for a in args if a.isdigit()]
     port = int(nums[0]) if nums else DEFAULT_PORT
     root = os.path.dirname(os.path.abspath(__file__))
+    try:
+        server = Server((HOST, port), partial(Handler, directory=root))
+    except OSError:
+        if from_url:
+            return                                        # 이미 켜져 있는데 웹에서 또 켜라고 한 것뿐이다 — 조용히 끝낸다
+        text = f'{port}번 포트를 이미 쓰고 있습니다. 도우미 프로그램(트레이의 아이콘)이나 start.bat이 벌써 켜져 있는지 확인하세요.'
+        if sys.stdout is not None:
+            print(text)
+        if FROZEN:
+            message_box(text, warn=True)
+        return
     if FROZEN and sys.stdout is None:
-        # 창 없는 exe에는 stdout/stderr가 없다 — http.server가 요청마다 로그를 쓰다 죽지 않게 임시 폴더의 로그 파일로 보낸다
+        # 창 없는 exe에는 stdout/stderr가 없다 — 포트 바인딩 성공 뒤에 로그 파일을 열어 중복 실행이 기존 로그를 덮어쓰지 않게 한다
         import tempfile
         sys.stdout = sys.stderr = open(os.path.join(tempfile.gettempdir(), 'vmh-helper.log'), 'w', encoding='utf-8', buffering=1)
     # 콘솔 코드 페이지(cp949)에 없는 글자(—)를 찍다가 죽지 않게 — exe를 파이프로 띄우면 실제로 죽었다
@@ -681,16 +724,6 @@ def main():
             stream.reconfigure(errors='replace')
         except (AttributeError, ValueError):
             pass
-    try:
-        server = Server((HOST, port), partial(Handler, directory=root))
-    except OSError:
-        if from_url:
-            return                                        # 이미 켜져 있는데 웹에서 또 켜라고 한 것뿐이다 — 조용히 끝낸다
-        text = f'{port}번 포트를 이미 쓰고 있습니다. 도우미 프로그램(트레이의 아이콘)이나 start.bat이 벌써 켜져 있는지 확인하세요.'
-        print(text)
-        if FROZEN:
-            message_box(text, warn=True)
-        return
     register_scheme()
     print(f'{APP_NAME} v{VERSION}: 127.0.0.1:{port}' + ('' if FROZEN else f'  →  http://localhost:{port}/index.html') + ('' if IS_WIN else ' (키 입력 없음)'))
     if FROZEN and IS_WIN:

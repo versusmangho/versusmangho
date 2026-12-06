@@ -40,8 +40,9 @@ function normalizeMemoTag(s) {
     return String(s).replace(/[\[\],]/g, '').replace(/\s+/g, ' ').trim().slice(0, MEMO_TAG_MAX_LEN);
 }
 
-/* 메모가 바뀌면 지금 보이는 카드뿐 아니라 스샷 히스토리에 보관된 카드도 다시 그린다 */
-function refreshMemoViews() {
+/* 메모·태그·내 기록이 바뀌면 지금 보이는 카드뿐 아니라 스샷 히스토리에 보관된 카드도 다시 그린다 */
+function refreshFloorTagViews() {
+    if (typeof shotHistory === 'undefined') return;
     shotHistory.versus.forEach(entry => entry.rows.forEach(row => {
         const tC = row.querySelector('.tags-container'), bS = row.querySelector('.btn-select'), dS = row.querySelector('.diff-select');
         if (tC && bS && dS) tC.innerHTML = getSongTagsHtml(row.getAttribute('data-title-id'), bS.value, dS.value, 'justify-center');
@@ -54,7 +55,9 @@ function refreshMemoViews() {
             if (html) cell.insertAdjacentHTML('beforeend', html);
         });
     }));
+    if (window.VMH?.Popup?.update) window.VMH.Popup.update();
 }
+function refreshMemoViews() { refreshFloorTagViews(); }
 
 function openMemoFromRow(btn) {
     const row = btn.closest('.track-row');
@@ -159,24 +162,26 @@ function importPatternMemos(input) {
     const f = input.files[0]; input.value = ''; // 같은 파일을 다시 골라도 onchange가 오도록
     if (!f) return;
     const reader = new FileReader();
+    reader.onerror = () => showTemporaryMessage('메모 파일을 읽을 수 없습니다', 4000);
     reader.onload = (e) => {
         let data;
-        try { data = JSON.parse(e.target.result); } catch (err) { alert('메모 파일을 읽을 수 없습니다 (JSON 형식 아님)'); return; }
+        try { data = JSON.parse(e.target.result); } catch (err) { showTemporaryMessage('메모 파일을 읽을 수 없습니다 (JSON 형식 아님)', 4000); return; }
         const memos = data?.type === MEMO_FILE_TYPE ? data.memos : data;
-        if (!memos || typeof memos !== 'object' || Array.isArray(memos)) { alert('메모 파일 형식이 아닙니다'); return; }
+        if (!memos || typeof memos !== 'object' || Array.isArray(memos)) { showTemporaryMessage('메모 파일 형식이 아닙니다', 4000); return; }
         let added = 0;
         for (const [id, song] of Object.entries(memos)) {
-            if (!song || typeof song !== 'object') continue;
+            if (!/^\d+$/.test(id) || !song || typeof song !== 'object' || Array.isArray(song)) continue;
             for (const [key, list] of Object.entries(song)) {
                 if (!/^[4568]B_(NM|HD|MX|SC)$/.test(key) || !Array.isArray(list)) continue;
                 const cur = patternMemos[id]?.[key] || [], merged = [...cur];
                 list.map(normalizeMemoTag).forEach(t => { if (t && !merged.includes(t)) merged.push(t); });
                 if (merged.length === cur.length) continue;
                 added += merged.length - cur.length;
-                (patternMemos[id] = patternMemos[id] || {})[key] = merged;
+                if (!Object.prototype.hasOwnProperty.call(patternMemos, id)) patternMemos[id] = {};
+                patternMemos[id][key] = merged;
             }
         }
-        savePatternMemos(); refreshMemoViews();
+        savePatternMemos(); refreshFloorTagViews();
         if (memoEditor.open) renderMemoEditor();
         showTemporaryMessage(added ? `메모 ${added}개 가져옴` : '새로 추가된 메모가 없습니다 (이미 모두 있음)', 4000);
     };

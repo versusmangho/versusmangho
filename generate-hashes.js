@@ -29,167 +29,11 @@
 const fs = require('fs');
 const path = require('path');
 const { createCanvas, loadImage } = require('canvas');
+const ImgHash = require('./lib/imghash.js');
+ImgHash.setCanvasFactory(createCanvas);
+const { getColorGridFromCanvas, aHashFromCanvas, dHashFromCanvas, pHashFromCanvas } = ImgHash;
 
-// --- DJMAX 층수 측정기 해시 로직 ---
-function binarizeCanvas(canvas) {
-    const ctx = canvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const isDark = data[i] <= 70 && data[i + 1] <= 70 && data[i + 2] <= 70;
-        const value = isDark ? 0 : 255;
-        data[i] = value;
-        data[i + 1] = value;
-        data[i + 2] = value;
-    }
-    const newCanvas = createCanvas(canvas.width, canvas.height);
-    newCanvas.getContext('2d').putImageData(imageData, 0, 0);
-    return newCanvas;
-}
-
-function getGrayscaleFromCanvas(canvas, w, h) {
-    const ctx = canvas.getContext('2d');
-    const data = ctx.getImageData(0, 0, w, h).data;
-    const gray = new Float32Array(w * h);
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-        gray[p] = (data[i] + data[i + 1] + data[i + 2]) / 3.0;
-    }
-    return gray;
-}
-
-function getColorGridFromCanvas(canvas) {
-    const segments = 4;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width, h = canvas.height;
-    const sw = w / segments, sh = h / segments;
-    const colors = [];
-
-    for (let sy = 0; sy < segments; sy++) {
-        for (let sx = 0; sx < segments; sx++) {
-            const data = ctx.getImageData(sx * sw, sy * sh, sw, sh).data;
-            let r = 0, g = 0, b = 0, count = 0;
-            for (let i = 0; i < data.length; i += 4) {
-                r += data[i]; g += data[i + 1]; b += data[i + 2];
-                count++;
-            }
-            colors.push(Math.round(r / count), Math.round(g / count), Math.round(b / count));
-        }
-    }
-    return colors;
-}
-
-function aHashFromCanvas(canvas) {
-    const size = 16;
-    const c = createCanvas(size, size);
-    c.getContext('2d').drawImage(canvas, 0, 0, size, size);
-    const gray = getGrayscaleFromCanvas(c, size, size);
-    let avg = 0;
-    for (let i = 0; i < gray.length; i++) avg += gray[i];
-    avg /= gray.length;
-    
-    const bits = [];
-    for (let i = 0; i < 8; i++) {
-        let val = 0;
-        for (let j = 0; j < 32; j++) {
-            const bit = gray[i * 32 + j] >= avg ? 1 : 0;
-            val = (val << 1) | bit;
-        }
-        bits.push(val >>> 0);
-    }
-    return bits;
-}
-
-function dHashFromCanvas(canvas) {
-    const size = 16;
-    const c = createCanvas(size + 1, size);
-    c.getContext('2d').drawImage(canvas, 0, 0, size + 1, size);
-    const gray = getGrayscaleFromCanvas(c, size + 1, size);
-    
-    const bits = [];
-    let bitCount = 0;
-    let currentVal = 0;
-    for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-            const left = gray[y * (size + 1) + x];
-            const right = gray[y * (size + 1) + x + 1];
-            const bit = left < right ? 1 : 0;
-            currentVal = (currentVal << 1) | bit;
-            bitCount++;
-            if (bitCount % 32 === 0) {
-                bits.push(currentVal >>> 0);
-                currentVal = 0;
-            }
-        }
-    }
-    return bits;
-}
-
-function dct1D(vec, N) {
-    const out = new Float32Array(N);
-    const factor = Math.PI / N;
-    for (let u = 0; u < N; u++) {
-        let sum = 0;
-        for (let x = 0; x < N; x++) {
-            sum += vec[x] * Math.cos((x + 0.5) * u * factor);
-        }
-        const c = (u === 0) ? Math.sqrt(1 / N) : Math.sqrt(2 / N);
-        out[u] = c * sum;
-    }
-    return out;
-}
-
-function pHashFromCanvas(canvas) {
-    const N = 32;
-    const c = createCanvas(N, N);
-    const ctx = c.getContext('2d');
-    ctx.drawImage(canvas, 0, 0, N, N);
-    const gray = getGrayscaleFromCanvas(c, N, N);
-    const tmp = new Array(N);
-    for (let y = 0; y < N; y++) {
-        const row = new Float32Array(N);
-        for (let x = 0; x < N; x++) row[x] = gray[y * N + x];
-        tmp[y] = dct1D(row, N);
-    }
-    const dct = new Array(N);
-    for (let x = 0; x < N; x++) {
-        const col = new Float32Array(N);
-        for (let y = 0; y < N; y++) col[y] = tmp[y][x];
-        const colD = dct1D(col, N);
-        for (let y = 0; y < N; y++) {
-            if (!dct[y]) dct[y] = new Float32Array(N);
-            dct[y][x] = colD[y];
-        }
-    }
-    const vals = [];
-    for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-            if (x === 0 && y === 0) continue;
-            vals.push(dct[y][x]);
-        }
-    }
-    const sorted = vals.slice().sort((a, b) => a - b);
-    const med = sorted[Math.floor(sorted.length / 2)];
-    let hi = 0, lo = 0;
-    let i = 0;
-    for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-            if (x === 0 && y === 0) continue;
-            const bit = dct[y][x] > med ? 1 : 0;
-            if (i < 32) hi = (hi << 1) | bit;
-            else lo = (lo << 1) | bit;
-            i++;
-        }
-    }
-     if (i < 64) {
-        const pad = 64 - i;
-        if (pad <= 32) lo = (lo << pad) >>> 0;
-        else {
-            hi = (hi << (pad - 32)) >>> 0;
-            lo = 0;
-        }
-    }
-    return { hi: hi >>> 0, lo: lo >>> 0 };
-}
+// --- DJMAX 층수 측정기 해시 로직 (코어 해시는 lib/imghash.js 단일 소스 사용) ---
 
 function binarizeButton(canvas) {
     const ctx = canvas.getContext('2d');
@@ -264,17 +108,29 @@ function isImageFile(name) {
     return IMAGE_EXTS.includes(path.extname(name).toLowerCase());
 }
 
+const VALID_BUTTONS = new Set(['4B', '5B', '6B', '8B']);
+const VALID_DIFFS = new Set(['NM', 'HD', 'MX', 'SC']);
+
 /* 파일 이름이 무엇을 가리키는지. 자켓은 이름 전체가 숫자여야 한다 ('831 (1).jpg' 같은 사본은 무시) */
 function classifyName(name) {
     const base = path.basename(name, path.extname(name)).toLowerCase();
     if (/^\d+$/.test(base)) return { kind: 'jacket', id: parseInt(base, 10) };
     const parts = base.split('_');
     const uIdx = parts.indexOf('unified');
-    if (uIdx >= 0 && parts[uIdx + 2]) return { kind: 'unified', button: parts[uIdx + 1].toUpperCase(), diff: parts[uIdx + 2].toUpperCase() };
+    if (uIdx >= 0 && parts[uIdx + 2]) {
+        const button = parts[uIdx + 1].toUpperCase(), diff = parts[uIdx + 2].toUpperCase();
+        if (VALID_BUTTONS.has(button) && VALID_DIFFS.has(diff)) return { kind: 'unified', button, diff };
+    }
     const bIdx = parts.indexOf('button');
-    if (bIdx >= 0 && parts[bIdx + 1]) return { kind: 'button', button: parts[bIdx + 1].toUpperCase() };
+    if (bIdx >= 0 && parts[bIdx + 1]) {
+        const button = parts[bIdx + 1].toUpperCase();
+        if (VALID_BUTTONS.has(button)) return { kind: 'button', button };
+    }
     const dIdx = parts.indexOf('diff');
-    if (dIdx >= 0 && parts[dIdx + 1]) return { kind: 'diff', diff: parts[dIdx + 1].toUpperCase() };
+    if (dIdx >= 0 && parts[dIdx + 1]) {
+        const diff = parts[dIdx + 1].toUpperCase();
+        if (VALID_DIFFS.has(diff)) return { kind: 'diff', diff };
+    }
     return null;
 }
 
@@ -381,7 +237,13 @@ function describePart(data, part) {
    같은 키가 parts에 여러 번 있으면 뒤의 것이 이긴다 */
 function mergeParts(data, parts, { overwrite = true } = {}) {
     const last = new Map();
-    for (const p of parts) last.set(`${p.group}:${p.key}`, p);
+    for (const p of parts) {
+        if (!p || !['thumbnails', 'buttons', 'diffs'].includes(p.group)) continue;
+        if (p.group === 'buttons' && !VALID_BUTTONS.has(p.key)) continue;
+        if (p.group === 'diffs' && !VALID_DIFFS.has(p.key)) continue;
+        if (p.group === 'thumbnails' && (!Number.isInteger(p.key) || p.key <= 0)) continue;
+        last.set(`${p.group}:${p.key}`, p);
+    }
     const report = { added: [], updated: [], same: [], skipped: [] };
     const label = p => p.group === 'thumbnails' ? `#${p.key}` : `${p.group === 'buttons' ? '버튼' : '난이도'} ${p.key}`;
     for (const p of last.values()) {
@@ -452,7 +314,11 @@ function parseArgs(argv) {
         else if (a === '--dry-run') args.dryRun = true;
         else if (a === '--gui') args.gui = true;
         else if (a === '--no-open') args.open = false;
-        else if (a === '--port') args.port = parseInt(next(), 10);
+        else if (a === '--port') {
+            const p = parseInt(next(), 10);
+            if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error('포트 번호는 1~65535 사이 정수여야 합니다');
+            args.port = p;
+        }
         else if (a === '-h' || a === '--help') args.help = true;
         else throw new Error(`모르는 옵션: ${a} (--help 참고)`);
     }
@@ -557,9 +423,18 @@ function runGui(port, { open = true } = {}) {
     const http = require('http');
     const baseOf = p => loadHashes(safeJsonPath(p)) || emptyHashes();
 
+    const localReqOk = (req) => {
+        const host = (req.headers.host || '').trim().toLowerCase().split(':')[0];
+        if (host !== 'localhost' && host !== '127.0.0.1') return false;
+        const origin = req.headers.origin;
+        if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return false;
+        return true;
+    };
+
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, 'http://localhost');
         try {
+            if (!localReqOk(req)) { sendJson(res, 403, { error: 'forbidden' }); return; }
             if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/hash-tool.html')) {
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
                 res.end(fs.readFileSync(path.join(ROOT, 'hash-tool.html')));
@@ -597,6 +472,10 @@ function runGui(port, { open = true } = {}) {
             }
             // 병합해서 저장
             if (req.method === 'POST' && url.pathname === '/api/save') {
+                if (!(req.headers['content-type'] || '').toLowerCase().includes('application/json')) {
+                    sendJson(res, 415, { error: 'JSON 요청만 허용됩니다' });
+                    return;
+                }
                 const body = JSON.parse((await readBody(req, 50 * 1024 * 1024)).toString('utf8'));
                 const out = safeJsonPath(body.out || body.base);
                 const data = baseOf(body.base);
