@@ -578,7 +578,7 @@
     function detailHtml(item) {
         const byKey = {};
         item.cells.forEach(c => { byKey[c.button + c.pattern] = c; });
-        let grid = '<div class="scan-grid"><span></span>' + Reader.BUTTONS.map(b => '<b>' + b + 'B</b>').join('');
+        let grid = '<div class="scan-grid"><span></span>' + Reader.BUTTONS.map(b => '<b class="scan-btn-head btn-' + b + '">' + b + 'B</b>').join('');
         Reader.PATTERNS.forEach(p => {
             grid += '<b>' + p + '</b>';
             Reader.BUTTONS.forEach(b => {
@@ -922,6 +922,57 @@
             return s && (s.tier || s.djClass);
         });
     }
+    const TIER_CLASS_RULES = [
+        ['GRAND MASTER', 'tier-grand-master'],
+        ['MASTER', 'tier-master'],
+        ['DIAMOND', 'tier-diamond'],
+        ['PLATINUM', 'tier-platinum'],
+        ['GOLD', 'tier-gold'],
+        ['SILVER', 'tier-silver'],
+        ['BRONZE', 'tier-bronze'],
+        ['IRON', 'tier-iron'],
+        ['AMATEUR', 'tier-iron'],
+        ['BEGINNER', 'tier-iron']
+    ];
+    const DJ_CLASS_RULES = [
+        ['THE LORD OF DJMAX', 'dj-lord'],
+        ['LORD OF DJMAX', 'dj-lord'],
+        ['BEAT MAESTRO', 'dj-beat-maestro'],
+        ['SHOWSTOPPER', 'dj-showstopper'],
+        ['HEADLINER', 'dj-headliner'],
+        ['TREND SETTER', 'dj-trend-setter'],
+        ['PROFESSIONAL', 'dj-professional'],
+        ['HIGH CLASS', 'dj-high-class'],
+        ['PRO DJ', 'dj-pro-dj'],
+        ['MIDDLEMAN', 'dj-middleman'],
+        ['STREET DJ', 'dj-street-dj'],
+        ['ROOKIE', 'dj-rookie'],
+        ['AMATEUR', 'dj-amateur'],
+        ['TRAINEE', 'dj-trainee'],
+        ['BEGINNER', 'dj-beginner']
+    ];
+    function gradeToneClass(name, rules) {
+        const up = String(name || '').trim().toUpperCase();
+        if (!up) return '';
+        for (const [prefix, cls] of rules) if (up.startsWith(prefix)) return ' ' + cls;
+        return '';
+    }
+    function fmtGradeBadge(beforeName, afterName, rules) {
+        const b = beforeName ? String(beforeName) : '';
+        const a = afterName ? String(afterName) : '';
+        if (b && a && b !== a) {
+            return '<span class="scan-sum-grade-change">' +
+                '<span class="scan-sum-grade' + gradeToneClass(b, rules) + '">' + esc(b) + '</span>' +
+                '<span class="scan-sum-arrow">→</span>' +
+                '<span class="scan-sum-grade is-up' + gradeToneClass(a, rules) + '">' + esc(a) + '</span>' +
+            '</span>';
+        }
+        const cur = a || b;
+        return cur ? '<span class="scan-sum-grade' + gradeToneClass(cur, rules) + '">' + esc(cur) + '</span>' : '';
+    }
+    function fmtButton(b) {
+        return '<span class="scan-btn-badge btn-' + b + '">' + b + 'B</span>';
+    }
     function summaryCompareHtml(rows, forExport = false) {
         if (!state.before) return '';
         const showRating = showCol('rating'), showDj = showCol('djpower');
@@ -934,34 +985,29 @@
             const aft = (state.after && state.after.summary[b]) || null;
             const bTier = bef.tier, aTier = aft && aft.tier;
             const bDj = bef.djClass, aDj = aft && aft.djClass;
-            const tierName = (aTier && aTier.tierName) || (bTier && bTier.tierName) || '';
-            const tierChanged = bTier && aTier && bTier.tierName && aTier.tierName && bTier.tierName !== aTier.tierName;
-            const djName = (aDj && aDj.djClass) || (bDj && bDj.djClass) || '';
-            const djChanged = bDj && aDj && bDj.djClass && aDj.djClass && bDj.djClass !== aDj.djClass;
-            const tierBadge = tierChanged
-                ? '<span class="scan-sum-grade up">' + esc(bTier.tierName) + ' → ' + esc(aTier.tierName) + '</span>'
-                : (tierName ? '<span class="scan-sum-grade">' + esc(tierName) + '</span>' : '');
-            const djBadge = djChanged
-                ? '<span class="scan-sum-grade up">' + esc(bDj.djClass) + ' → ' + esc(aDj.djClass) + '</span>'
-                : (djName ? '<span class="scan-sum-grade">' + esc(djName) + '</span>' : '');
-            return '<div class="scan-sum-item">' +
-                '<div class="scan-sum-btn">' + b + 'B</div>' +
+            const tierBadge = fmtGradeBadge(bTier && bTier.tierName, aTier && aTier.tierName, TIER_CLASS_RULES);
+            const djBadge = fmtGradeBadge(bDj && bDj.djClass, aDj && aDj.djClass, DJ_CLASS_RULES);
+            return '<div class="scan-sum-item btn-' + b + '">' +
+                '<div class="scan-sum-btn btn-' + b + '">' + b + 'B</div>' +
                 '<div class="scan-sum-metrics">' +
-                    (showRating ? '<div class="scan-sum-row"><span class="scan-sum-label">티어포인트 합</span>' +
-                        '<span class="scan-sum-val">' + fmtSumDelta(bTier ? bTier.top50sum : null, aTier ? aTier.top50sum : null) + '</span>' + tierBadge +
+                    (showRating ? '<div class="scan-sum-row">' +
+                        '<div class="scan-sum-row-head"><span class="scan-sum-label">티어포인트 합</span>' + tierBadge + '</div>' +
+                        '<div class="scan-sum-val">' + fmtSumDelta(bTier ? bTier.top50sum : null, aTier ? aTier.top50sum : null) + '</div>' +
                     '</div>' : '') +
-                    (showDj ? '<div class="scan-sum-row"><span class="scan-sum-label">DJ파워 합</span>' +
-                        '<span class="scan-sum-val">' + fmtSumDelta(bDj ? bDj.djPowerSum : null, aDj ? aDj.djPowerSum : null) + '</span>' + djBadge +
+                    (showDj ? '<div class="scan-sum-row">' +
+                        '<div class="scan-sum-row-head"><span class="scan-sum-label">DJ파워 합</span>' + djBadge + '</div>' +
+                        '<div class="scan-sum-val">' + fmtSumDelta(bDj ? bDj.djPowerSum : null, aDj ? aDj.djPowerSum : null) + '</div>' +
                     '</div>' : '') +
                 '</div>' +
             '</div>';
         }).join('');
+        const gridCls = 'scan-sum-grid' + (btns.length === 1 ? ' single' : '');
         if (forExport) {
             const metricTitle = showRating && showDj ? '현재 티어포인트 · DJ파워 합'
                 : showRating ? '현재 티어포인트 합' : '현재 DJ파워 합';
             return '<div class="scan-exp-summary">' +
                 '<div class="scan-exp-sum-title">' + (hasAnyAfter ? '업로드 전 · 후 비교' : metricTitle) + '</div>' +
-                '<div class="scan-sum-grid">' + cards + '</div></div>';
+                '<div class="' + gridCls + '">' + cards + '</div></div>';
         }
         const statusText = state.afterLoading ? '업로드 후 수치 불러오는 중…'
             : hasAnyAfter ? '업로드 전 · 후 비교'
@@ -971,7 +1017,7 @@
             : '';
         return '<div class="scan-sum-box">' +
             '<div class="scan-sum-head"><span class="scan-sum-title">' + statusText + '</span>' + refreshBtn + '</div>' +
-            '<div class="scan-sum-grid">' + cards + '</div></div>';
+            '<div class="' + gridCls + '">' + cards + '</div></div>';
     }
 
     function patternMeta(row) {
@@ -1115,7 +1161,7 @@
         });
         const btnChips = Reader.BUTTONS.map(b => {
             const active = f.buttons.has(b), cnt = btnCounts[b] || 0;
-            return '<button type="button" class="scan-chip' + (active ? ' active' : '') + (!cnt && !active ? ' is-empty' : '') +
+            return '<button type="button" class="scan-chip scan-chip-btn-' + b + (active ? ' active' : '') + (!cnt && !active ? ' is-empty' : '') +
                 '" data-act="filter-btn" data-val="' + b + '" aria-pressed="' + active + '">' + b + 'B' +
                 (cnt ? '<span class="scan-chip-cnt">' + cnt + '</span>' : '') + '</button>';
         }).join('');
@@ -1193,7 +1239,7 @@
             const dj = colDj ? rowMetric(r, 'djpower') : null;
             return '<tr data-key="' + esc(r.key) + '">' +
                 (selectable ? '<td><input type="checkbox" data-act="pick"' + (state.skip.has(r.key) ? '' : ' checked') + (state.uploading || (res && res.ok) ? ' disabled' : '') + '></td>' : '<td></td>') +
-                '<td class="scan-song-cell">' + songCell + '</td><td>' + r.cell.button + 'B</td><td>' + fmtPattern(r) + '</td>' +
+                '<td class="scan-song-cell">' + songCell + '</td><td>' + fmtButton(r.cell.button) + '</td><td>' + fmtPattern(r) + '</td>' +
                 (colOld ? '<td>' + (r.old ? fmtRec(r.old.rate, r.old.max) : '<span class="scan-dim">없음</span>') + '</td>' : '') +
                 '<td>' + fmtRec(r.rate, r.max) + '</td>' +
                 (colDelta ? '<td>' + fmtDelta(r) + '</td>' : '') +
@@ -1430,7 +1476,7 @@
                 (r.item.thumb ? '<img class="scan-exp-thumb" src="' + r.item.thumb + '" alt="">' : '') +
                 '<div class="scan-exp-song-text"><div class="scan-exp-title">' + esc(s ? s.name : r.item.id) + (colTop ? fmtTopBadge(r) : '') + '</div>' + composer + '</div>' +
                 '</div></td>' +
-                '<td class="scan-exp-btn">' + r.cell.button + 'B</td>' +
+                '<td class="scan-exp-btn">' + fmtButton(r.cell.button) + '</td>' +
                 '<td class="scan-exp-pat">' + fmtPattern(r) + '</td>' +
                 (colOld ? '<td class="scan-exp-score">' + oldHtml + '</td>' : '') +
                 '<td class="scan-exp-score strong">' + fmtRec(r.rate, r.max) + '</td>' +

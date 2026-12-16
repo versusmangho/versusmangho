@@ -208,7 +208,7 @@
         const btnRows = BUTTONS.map(b => {
             const n = st.byButton[b], w = Math.round((n / maxBtn) * 100);
             return '<div class="scan-st-bar-row' + (!n ? ' is-zero' : '') + '">' +
-                '<span class="scan-st-bar-tag btn">' + b + 'B</span>' +
+                '<span class="scan-st-bar-tag btn btn-' + b + '">' + b + 'B</span>' +
                 '<div class="scan-st-bar-track"><div class="scan-st-bar-fill btn-' + b + '" style="width:' + w + '%"></div></div>' +
                 '<span class="scan-st-bar-num">' + n + ' <small>(' + pct(n, st.total) + '%)</small></span>' +
             '</div>';
@@ -303,7 +303,7 @@
                     '<div class="scan-st-hi-info">' +
                         '<div class="scan-st-hi-title">' + esc(s ? s.name : r.item.id) +
                             (topRank ? ' <span class="scan-top-badge">TOP ' + topRank + '</span>' : '') + '</div>' +
-                        '<div class="scan-st-hi-meta">' + r.cell.button + 'B ' +
+                        '<div class="scan-st-hi-meta"><span class="scan-btn-badge btn-' + r.cell.button + '">' + r.cell.button + 'B</span> ' +
                             '<span class="scan-pat scan-pat-' + r.cell.pattern + '">' + r.cell.pattern + '</span>' +
                             (level !== null ? ' <span class="scan-lv">' + level + '</span>' : '') + '</div>' +
                         '<div class="scan-st-hi-detail">' + esc(h.detail) + '</div>' +
