@@ -110,14 +110,23 @@ async function test(name, run) {
         assert.equal(created, 2); assert.equal(revoked, 2); assert.equal(stopped, 1); assert.equal(fallback, 1);
     });
     await test('스캔 읽기 대기 중 중지하면 판독 결과를 적용하지 않는다', async () => {
-        const gate = deferred(), ctx = context({ state: { stopAsked: false }, readNow: () => gate.promise,
-            READ_TRIES: 8, RETRY_GAP_MS: 50, sleep: async () => {} });
-        // IIFE 안 함수는 들여쓰기만 제거해 실제 정의를 추출한다.
-        const source = read('scan/app.js'), start = source.indexOf('    async function readFrame()');
-        const end = source.indexOf('\n    // ── 스캔 루프', start);
-        assert(start >= 0 && end > start); vm.runInContext(source.slice(start, end), ctx);
-        const result = ctx.readFrame(); ctx.state.stopAsked = true; gate.resolve({ ok: true });
-        await assert.rejects(result, /stop/); await assert.rejects(ctx.readFrame(), /stop/);
+        const gate = deferred();
+        const ctx = context({
+            localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+            document: { title: 'test' },
+            VMH: {
+                ScanReader: { BUTTONS: [4, 5, 6, 8], PATTERNS: ['NM', 'HD', 'MX', 'SC'] },
+                CaptureHub: { grab: async () => null },
+                Helper: { state: {} },
+                ScreenCapture: { sleep: async () => {} }
+            }
+        });
+        vm.runInContext(read('scan/store.js') + read('scan/capture.js'), ctx);
+        const result = ctx.VMH.ScanCapture.readFrame({ readNow: () => gate.promise, sleep: async () => {} });
+        ctx.VMH.ScanStore.state.stopAsked = true;
+        gate.resolve({ ok: true });
+        await assert.rejects(result, /stop/);
+        await assert.rejects(ctx.VMH.ScanCapture.readFrame({ readNow: () => gate.promise, sleep: async () => {} }), /stop/);
     });
     await test('lib/util.js escapeHtml·Storage·UI 경계 동작', () => {
         let store = {};

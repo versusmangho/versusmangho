@@ -14,6 +14,15 @@
 (function (global) {
     'use strict';
 
+    const IH = global.VMH && global.VMH.ImgHash;
+    const TOcr = global.VMH && global.VMH.TemplateOcr;
+    const makeCanvas = (w, h) => {
+        if (IH && IH.createCanvas) return IH.createCanvas(w, h);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return c;
+    };
+
     const QW = 2560, QH = 1440, K = 4 / 3;
 
     // 자켓을 찾는 세로 띠 (선택 줄의 썸네일 자리)
@@ -22,8 +31,10 @@
     // 표 (점수·MAX를 읽고, 검토용 사진도 여기서 자른다) — 버튼·패턴 이름표까지 들어가게
     const TABLE = { x: 1100, y: 600, w: 830, h: 500 };
 
-    // sig — floor/match-screen.js의 jacketSig와 같은 계산 (자켓 가운데 12×8칸 평균 색)
-    const SIG_W = 12, SIG_H = 8, SIG_X0 = 0.06, SIG_X1 = 0.94, SIG_Y0 = 0.2, SIG_Y1 = 0.78;
+    // sig — lib/imghash.js의 자켓 시그니처와 같은 계산 (자켓 가운데 12×8칸 평균 색)
+    const SIG_W = IH ? IH.SIG_W : 12, SIG_H = IH ? IH.SIG_H : 8;
+    const SIG_X0 = IH ? IH.SIG_X0 : 0.06, SIG_X1 = IH ? IH.SIG_X1 : 0.94;
+    const SIG_Y0 = IH ? IH.SIG_Y0 : 0.2, SIG_Y1 = IH ? IH.SIG_Y1 : 0.78;
     /* 실측(이 코드, images/collection/ 10장): 정답 거리 1.8~6.2, 1위/2위 0.05~0.15.
        컬렉션이 아닌 화면(로비·결과·라운드·밴픽 11장)에서 가장 맞는 자리: 거리 13.5~23, 1위/2위 0.60 이상.
        Permutation Part.1↔Part.2는 DB에서 10.1 떨어져 있어, 둘 중 하나를 제대로 읽어도 1위/2위가 0.4쯤 → 확인 필요로 간다 */
@@ -92,7 +103,13 @@
 
     // ── 템플릿 준비 (평균을 뺀 값과 크기를 미리 구해 둔다) ─────────────────
     const TEMPLATES = (() => {
-        const bin = atob(DIGIT_TEMPLATES_B64), n = CELL_H * BOX_W, out = [];
+        const n = CELL_H * BOX_W;
+        if (TOcr && TOcr.decodeUint8Templates) {
+            return TOcr.decodeUint8Templates(DIGIT_TEMPLATES_B64, 10, n).map(t => ({
+                digit: String(t.index), t: t.t, norm: t.norm
+            }));
+        }
+        const bin = atob(DIGIT_TEMPLATES_B64), out = [];
         for (let d = 0; d < 10; d++) {
             const t = new Float32Array(n);
             let mean = 0;
@@ -107,8 +124,7 @@
 
     // 프레임의 QHD 기준 영역 r을 QHD 크기 캔버스로 그린다
     function regionAtQhd(frame, W, r) {
-        const s = W / QW, c = document.createElement('canvas');
-        c.width = r.w; c.height = r.h;
+        const s = W / QW, c = makeCanvas(r.w, r.h);
         const ctx = c.getContext('2d', { willReadFrequently: true });
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(frame, r.x * s, r.y * s, r.w * s, r.h * s, 0, 0, r.w, r.h);
@@ -231,7 +247,7 @@
         if (!best) best = search(0, maxY);
         if (!best) return null;
         // 검토 화면에 보여줄 썸네일
-        const thumb = document.createElement('canvas'); thumb.width = thumb.height = JK.size;
+        const thumb = makeCanvas(JK.size, JK.size);
         thumb.getContext('2d').drawImage(c, best.x, best.y, JK.size, JK.size, 0, 0, JK.size, JK.size);
         best.ratio = best.second > 0 ? best.d / best.second : 1;
         best.thumb = thumb;
