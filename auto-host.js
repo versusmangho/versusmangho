@@ -523,7 +523,12 @@
         const sgTh = typeof safeguardThreshold === 'function' ? safeguardThreshold() : 4;
         const sgTag = (!p.onHold && sgOn && wait >= sgTh) ? ' [세이프가드]' : '';
         const matchStr = p.matchCount > 0 ? p.matchCount + '판(원디골 ' + (p.chooserCount || 0) + ')' : '신입';
-        const scoreStr = (!p.onHold && typeof calculateScore === 'function') ? ' · 점수 ' + calculateScore(p).toFixed(2) : '';
+        let scoreStr = '';
+        if (!p.onHold && typeof calculateScore === 'function') {
+            const sc = calculateScore(p);
+            const val = typeof sc === 'number' ? sc : sc?.score;
+            if (Number.isFinite(val)) scoreStr = ' · 점수 ' + val.toFixed(2);
+        }
         return pickNum + '픽: ' + rankStr + sgTag + ' · ' + matchStr + ' · 대기 ' + wait + 'R' + scoreStr;
     }
 

@@ -721,6 +721,7 @@
         const summary = {};
         const encDj = encodeURIComponent(dj);
         for (const b of buttons) {
+            if (opts.dj !== dj) return null;
             let data = null, tierData = null, djData = null;
             for (let attempt = 0; attempt <= NET_RETRY_MAX; attempt++) {
                 let err = null, retryable = false, is429 = false;
@@ -797,7 +798,7 @@
             state.comparing = false; renderButtons();
         }
         // 요청을 기다리는 동안 DJ 이름이 바뀌었으면 옛 계정의 비교 결과로 덮지 않는다.
-        if (opts.dj !== dj) return false;
+        if (!snap || opts.dj !== dj) return false;
         state.server = snap.records;
         state.serverDj = dj;
         state.before = { top50: snap.top50, summary: snap.summary };

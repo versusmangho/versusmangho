@@ -12,8 +12,21 @@ function fn(file, name) {
     const source = read(file).replace(/\r\n/g, '\n');
     const start = source.search(new RegExp('^(?:async )?function ' + name + '\\(', 'm'));
     assert(start >= 0, name);
-    const next = source.slice(start + 1).search(/\n(?:async )?function \w+\(/);
-    return next < 0 ? source.slice(start) : source.slice(start, start + 1 + next);
+    let i = source.indexOf('{', start), depth = 0, str = null;
+    for (; i < source.length; i++) {
+        const ch = source[i];
+        if (str) {
+            if (ch === '\\') { i++; continue; }
+            if (ch === str) str = null;
+            continue;
+        }
+        if (ch === '/' && source[i + 1] === '/') { i = source.indexOf('\n', i); if (i < 0) break; continue; }
+        if (ch === '/' && source[i + 1] === '*') { i = source.indexOf('*/', i + 2); if (i < 0) break; i++; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { str = ch; continue; }
+        if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) return source.slice(start, i + 1) + '\n';
+    }
+    return source.slice(start);
 }
 function context(values = {}) {
     const ctx = vm.createContext({ console, ...values }); ctx.window = ctx; return ctx;
@@ -102,6 +115,72 @@ async function test(name, run) {
         assert(start >= 0 && end > start); vm.runInContext(source.slice(start, end), ctx);
         const result = ctx.readFrame(); ctx.state.stopAsked = true; gate.resolve({ ok: true });
         await assert.rejects(result, /stop/); await assert.rejects(ctx.readFrame(), /stop/);
+    });
+    await test('lib/util.js escapeHtml·Storage·UI 경계 동작', () => {
+        let store = {};
+        const ctx = context({
+            localStorage: {
+                getItem: k => (k in store ? store[k] : null),
+                setItem: (k, v) => { store[k] = String(v); },
+                removeItem: k => { delete store[k]; }
+            },
+            document: { getElementById: () => null }
+        });
+        vm.runInContext(read('lib/util.js'), ctx);
+        assert.equal(ctx.VMH.escapeHtml('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
+        assert.equal(ctx.VMH.Storage.available, true);
+        assert.equal(ctx.VMH.Storage.setJson('k', { a: 1 }), true);
+        assert.equal(JSON.stringify(ctx.VMH.Storage.getJson('k')), '{"a":1}');
+        store.broken = '{bad';
+        assert.equal(JSON.stringify(ctx.VMH.Storage.getJson('broken', { fb: true })), '{"fb":true}');
+        const listEl = { innerHTML: '' };
+        ctx.VMH.UI.renderCheckList(listEl, [{ ready: true, name: '<도우미>', html: '<b>OK</b>' }]);
+        assert.match(listEl.innerHTML, /&lt;도우미&gt;/);
+        assert.match(listEl.innerHTML, /class="ok"/);
+    });
+    await test('매칭 점수 계산·신입 우선권·세이프가드 정렬·매치 기록 정합성', () => {
+        const toggles = { 'newcomer-toggle': { checked: true }, 'safeguard-toggle': { checked: true } };
+        const ctx = context({
+            room: {
+                round: 5,
+                players: [
+                    { nickname: 'exp1', joinOrder: 0, lastPlay: 4, matchCount: 2, chooserCount: 1, waitSum: 1, onHold: false },
+                    { nickname: 'exp2', joinOrder: 1, lastPlay: 1, matchCount: 2, chooserCount: 0, waitSum: 2, onHold: false },
+                    { nickname: 'new1', joinOrder: 2, lastPlay: 4, matchCount: 0, chooserCount: 0, waitSum: 0, onHold: false },
+                    { nickname: 'hold1', joinOrder: 3, lastPlay: 0, matchCount: 1, chooserCount: 0, waitSum: 0, onHold: true, holdStart: 2 }
+                ],
+                seen: ['exp1', 'exp2', 'new1', 'hold1'],
+                eventLog: [],
+                playerHistory: {}
+            },
+            maxScoreOfWaiters: null,
+            scoreWeights: { cur: 1, avg: 1, sel: 0.5, newcomer: 1, safeguard: 4 },
+            safeguardThreshold: () => 4,
+            scoreBase: () => 0.5,
+            round2: num => Math.round((num + Number.EPSILON) * 100) / 100,
+            document: { getElementById: id => toggles[id] || null }
+        });
+        const fns = ['experiencedScore', 'updateAverageWaitersStat', 'calculateScore', 'getSortValue', 'getSortedPlayers', 'recordMatch'];
+        vm.runInContext(fns.map(n => fn('script.js', n)).join('\n'), ctx);
+        ctx.updateAverageWaitersStat();
+        // exp2는 4판 대기(세이프가드 긴급) → 최상위, 그 다음 신입(new1), 그 다음 exp1, 보류(hold1)는 최하위
+        const sorted = ctx.getSortedPlayers({ key: 'priority', order: 'desc' });
+        assert.equal(sorted.map(p => p.nickname).join(','), 'exp2,new1,exp1,hold1');
+        // 신입 우선권이 꺼지면 new1은 경험자보다 아래로 내려간다
+        toggles['newcomer-toggle'].checked = false;
+        const scoreNewOff = ctx.calculateScore(ctx.room.players[2]).score;
+        const scoreExp1 = ctx.calculateScore(ctx.room.players[0]).score;
+        assert(scoreNewOff < scoreExp1, 'newcomer boost off should rank below higher-wait experienced');
+        toggles['newcomer-toggle'].checked = true;
+        // recordMatch: round 증가, waitSum/matchCount/chooserCount/history/eventLog 갱신
+        assert.equal(ctx.recordMatch('exp2', 'new1'), true);
+        assert.equal(ctx.room.round, 6);
+        assert.equal(ctx.room.players[1].matchCount, 3);
+        assert.equal(ctx.room.players[1].chooserCount, 1);
+        assert.equal(ctx.room.players[2].matchCount, 1);
+        assert.equal(ctx.room.players[2].chooserCount, 0);
+        assert.equal(ctx.room.eventLog.at(-1).type, 'match');
+        assert.equal(ctx.recordMatch('exp2', 'exp2'), false);
     });
     console.log((count - failures) + '/' + count + ' maintenance regression checks passed');
     if (failures) process.exitCode = 1;
