@@ -34,6 +34,9 @@
 # 허용한 폴더 안에서도 JS만
 /lib/*
 !/lib/*.js
+!/lib/vision/
+/lib/vision/*
+!/lib/vision/*.js
 /floor/*
 !/floor/*.js
 /scan/*
