@@ -15,6 +15,7 @@ const resultList = document.getElementById('resultList');
 const BASE_W = 2560, BASE_H = 1440;
 const RATIO_X_START = 307 / BASE_W, RATIO_THUMB_W = 240 / BASE_W, RATIO_GAP = 186.75 / BASE_W, RATIO_Y_START = 545 / BASE_H, RATIO_THUMB_H = 240 / BASE_H, RATIO_BAR_H = 43 / BASE_H;
 const RATIO_GENERAL_X = 885 / BASE_W, RATIO_GENERAL_Y = 711 / BASE_H, RATIO_GENERAL_W = 80 / BASE_W, RATIO_GENERAL_H = 80 / BASE_H;
+const RATIO_FREESTYLE_X = 947 / BASE_W;   // 프리스타일(솔로) 선곡 목록 자켓 — y·w·h는 일망호와 동일
 
 let currentMode = 'versus';
 // 비동기 분석이 끝나기 전에 모드/공유가 바뀌면 이전 작업은 화면에 적용하지 않는다.

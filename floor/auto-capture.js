@@ -160,11 +160,13 @@ async function autoCaptureFrame(frame, W, H, info) {
     }
 }
 
-/* 일망호 방 화면의 선곡 자켓 → 후보 목록(Recheck 순서)과 확신 여부.
+/* 일망호 방 화면 또는 프리스타일(솔로) 선곡 화면의 자켓 → 후보 목록(Recheck 순서)과 확신 여부.
    자켓 시그니처가 확실히 맞으면 그 곡을 1위로 올린다 (BPM 글자·바를 뺀 부분만 보므로 더 정확).
    confident는 자동 인식이 '곡이 떠 있는 화면'인지 가를 때만 쓴다 — 붙여넣기는 항상 1위를 보여준다 */
 function readGeneralJacket(src, W, H, frameKey = null) {
-    const x = RATIO_GENERAL_X * W, y = RATIO_GENERAL_Y * H, w = RATIO_GENERAL_W * W, h = RATIO_GENERAL_H * H;
+    const isFs = !!(VMH.GeneralLobby && VMH.GeneralLobby.isFreestyle && VMH.GeneralLobby.isFreestyle(src, W, H));
+    const rx = isFs ? RATIO_FREESTYLE_X : RATIO_GENERAL_X;
+    const x = rx * W, y = RATIO_GENERAL_Y * H, w = RATIO_GENERAL_W * W, h = RATIO_GENERAL_H * H;
     const sigRes = sigTable.length ? nearestSigWithShift(src, { x, y, w, h }, sigTable, frameKey) : null;
     const sigHit = sigRes ? sigRes.hit : null;
     const r = sigRes ? sigRes.rect : { x, y, w, h };

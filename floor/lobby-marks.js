@@ -107,8 +107,69 @@
         delete mark.sources;
     })).then(() => { loaded = true; }, e => { error = e.message; console.error('[GeneralLobby]', e); });
 
+    /* 프리스타일(솔로) 화면 표식 — 왼쪽 위 'FREESTYLE' 글자 (2560x1440 기준 [224, 31, 174, 32] → 58x11 1-bit NCC).
+       실측(images/freestyle/): 1440p 0.880 · 1080p 0.856 · 720p 0.846 / 타 화면(26장) 최대 0.249 */
+    const FS_RECT = [224, 31, 174, 32];
+    const FS_DW = 58, FS_DH = 11, FS_NCC_MIN = 0.60;
+    const FS_TPL_B64 = 'AAAAAAAAAAAAAAAAAADg+32f94+Nj2E2DANjMwaG2TAcjMUY8Dzf5zEc48P4DAPGMIyBYTYMEIMwBobZ930Mw/sQBJZFEAjDAQAAAAAAAAA=';
+    const FS_TPL = (() => {
+        const bin = atob(FS_TPL_B64), n = FS_DW * FS_DH, t = new Float32Array(n);
+        let mean = 0;
+        for (let i = 0; i < n; i++) {
+            const b = (i >> 3) < bin.length && (bin.charCodeAt(i >> 3) & (1 << (i & 7))) ? 1 : 0;
+            t[i] = b; mean += b;
+        }
+        mean /= n;
+        let norm = 0;
+        for (let i = 0; i < n; i++) { t[i] -= mean; norm += t[i] * t[i]; }
+        return { t, norm: Math.sqrt(norm) };
+    })();
+
+    function freestyleScore(frame, W, H) {
+        if (!frame || !W || !H) return 0;
+        const [rx, ry, rw, rh] = FS_RECT;
+        const c = document.createElement('canvas'); c.width = rw; c.height = rh;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(frame, rx * W / 2560, ry * H / 1440, rw * W / 2560, rh * H / 1440, 0, 0, rw, rh);
+        const d = ctx.getImageData(0, 0, rw, rh).data;
+        const lum = new Float32Array(rw * rh);
+        let mean = 0;
+        for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+            const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            lum[p] = l; mean += l;
+        }
+        mean /= lum.length;
+        const ds = new Float32Array(FS_DW * FS_DH);
+        let dm = 0;
+        for (let y = 0; y < FS_DH; y++) {
+            const y0 = Math.floor(y * rh / FS_DH), y1 = Math.floor((y + 1) * rh / FS_DH);
+            for (let x = 0; x < FS_DW; x++) {
+                const x0 = x * 3, x1 = x0 + 3;
+                let s = 0, n = 0;
+                for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
+                    const v = (lum[yy * rw + xx] - mean - 12) / 50;
+                    s += v < 0 ? 0 : v > 1 ? 1 : v; n++;
+                }
+                const val = n ? s / n : 0;
+                ds[y * FS_DW + x] = val; dm += val;
+            }
+        }
+        dm /= ds.length;
+        let dot = 0, norm = 0;
+        for (let i = 0; i < ds.length; i++) { const a = ds[i] - dm; dot += a * FS_TPL.t[i]; norm += a * a; }
+        return (norm > 0 && FS_TPL.norm > 0) ? dot / (Math.sqrt(norm) * FS_TPL.norm) : 0;
+    }
+
+    function isFreestyle(frame, W, H) {
+        return freestyleScore(frame, W, H) >= FS_NCC_MIN;
+    }
+
     function read(frame, W, H) {
-        if (!loaded || !frame || !W || !H) return { ready: loaded, match: false, error };
+        if (!frame || !W || !H) return { ready: loaded, match: false, freestyle: false, error };
+        const fsScore = freestyleScore(frame, W, H);
+        const freestyle = fsScore >= FS_NCC_MIN;
+        if (freestyle) return { ready: true, match: true, freestyle: true, freestyleScore: fsScore, markers: [] };
+        if (!loaded) return { ready: false, match: false, freestyle: false, freestyleScore: fsScore, error };
         const results = marks.map(mark => {
             const [mx, my] = mark.rect, [x, y, w, h] = mark.text;
             const mask = textMask(frame, [(mx + x) * W / 2560, (my + y) * H / 1440, w * W / 2560, h * H / 1440], w, h);
@@ -120,7 +181,7 @@
             }
             return { distance, limit: 0.2, ink: mask.ink, match: distance <= 0.2 };
         });
-        return { ready: true, match: results.every(result => result.match), markers: results };
+        return { ready: true, match: results.every(result => result.match), freestyle: false, freestyleScore: fsScore, markers: results };
     }
-    global.VMH.GeneralLobby = { read, ready };
+    global.VMH.GeneralLobby = { read, ready, isFreestyle, freestyleScore };
 })(window);
