@@ -37,6 +37,9 @@
 !/lib/vision/
 /lib/vision/*
 !/lib/vision/*.js
+!/match/
+/match/*
+!/match/*.js
 /floor/*
 !/floor/*.js
 /scan/*

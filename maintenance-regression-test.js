@@ -65,15 +65,17 @@ async function test(name, run) {
     await test('문자열 전적 복원·이전 로그 호환·손상된 room의 적용 방지', () => {
         let saved = { room: { round: '4', players: [{ nickname: 'A', matchCount: '2', waitSum: '3' }],
             playerHistory: { A: { matchCount: '2', waitSum: '3' } }, matchLog: [{ chooser: 'A' }] } };
-        const ctx = context({ room: { round: 0, players: [], seen: [], eventLog: [], playerHistory: {} },
-            STORAGE_KEY: 'test', SafeStorage: { getItem: () => JSON.stringify(saved) },
-            document: { getElementById: () => null, querySelector: () => null } });
-        vm.runInContext(fn('script.js', 'normalizePlayer') + fn('script.js', 'loadState'), ctx);
-        ctx.loadState(); assert.equal(ctx.room.players[0].matchCount, 2);
-        assert.equal(ctx.room.playerHistory.A.waitSum, 3); assert.equal(ctx.room.round, 4);
-        assert.equal(ctx.room.eventLog[0].type, 'match');
-        const old = ctx.room; saved = { room: { players: 'broken' } };
-        assert.equal(ctx.loadState(), null); assert.equal(ctx.room, old);
+        const ctx = context({
+            localStorage: { getItem: k => k === 'roomStateV3' ? JSON.stringify(saved) : null, setItem() {}, removeItem() {} },
+            document: { getElementById: () => null, querySelector: () => null }
+        });
+        vm.runInContext(read('lib/util.js') + read('match/scoring.js') + read('match/store.js'), ctx);
+        const Store = ctx.VMH.Match.Store;
+        Store.loadState(); assert.equal(Store.room.players[0].matchCount, 2);
+        assert.equal(Store.room.playerHistory.A.waitSum, 3); assert.equal(Store.room.round, 4);
+        assert.equal(Store.room.eventLog[0].type, 'match');
+        const old = Store.room; saved = { room: { players: 'broken' } };
+        assert.equal(Store.loadState(), null); assert.equal(Store.room, old);
     });
     await test('의심 장면을 비운 뒤 늦게 끝난 JPEG가 다시 기록되지 않는다', async () => {
         const jobs = [];
@@ -139,49 +141,57 @@ async function test(name, run) {
         assert.match(listEl.innerHTML, /&lt;도우미&gt;/);
         assert.match(listEl.innerHTML, /class="ok"/);
     });
-    await test('매칭 점수 계산·신입 우선권·세이프가드 정렬·매치 기록 정합성', () => {
-        const toggles = { 'newcomer-toggle': { checked: true }, 'safeguard-toggle': { checked: true } };
+    await test('매칭 점수 계산·신입 우선권·세이프가드 정렬·매치 기록·Undo 격리 정합성', () => {
         const ctx = context({
-            room: {
-                round: 5,
-                players: [
-                    { nickname: 'exp1', joinOrder: 0, lastPlay: 4, matchCount: 2, chooserCount: 1, waitSum: 1, onHold: false },
-                    { nickname: 'exp2', joinOrder: 1, lastPlay: 1, matchCount: 2, chooserCount: 0, waitSum: 2, onHold: false },
-                    { nickname: 'new1', joinOrder: 2, lastPlay: 4, matchCount: 0, chooserCount: 0, waitSum: 0, onHold: false },
-                    { nickname: 'hold1', joinOrder: 3, lastPlay: 0, matchCount: 1, chooserCount: 0, waitSum: 0, onHold: true, holdStart: 2 }
-                ],
-                seen: ['exp1', 'exp2', 'new1', 'hold1'],
-                eventLog: [],
-                playerHistory: {}
-            },
-            maxScoreOfWaiters: null,
-            scoreWeights: { cur: 1, avg: 1, sel: 0.5, newcomer: 1, safeguard: 4 },
-            safeguardThreshold: () => 4,
-            scoreBase: () => 0.5,
-            round2: num => Math.round((num + Number.EPSILON) * 100) / 100,
-            document: { getElementById: id => toggles[id] || null }
+            localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+            document: { getElementById: () => null, querySelector: () => null }
         });
-        const fns = ['experiencedScore', 'updateAverageWaitersStat', 'calculateScore', 'getSortValue', 'getSortedPlayers', 'recordMatch'];
-        vm.runInContext(fns.map(n => fn('script.js', n)).join('\n'), ctx);
-        ctx.updateAverageWaitersStat();
+        vm.runInContext(read('lib/util.js') + read('match/scoring.js') + read('match/store.js'), ctx);
+        const Store = ctx.VMH.Match.Store;
+        const events = [];
+        Store.onChange(ev => events.push(ev.type));
+        Store.room = {
+            round: 5,
+            players: [
+                { nickname: 'exp1', joinOrder: 0, lastPlay: 4, matchCount: 2, chooserCount: 1, waitSum: 1, onHold: false },
+                { nickname: 'exp2', joinOrder: 1, lastPlay: 1, matchCount: 2, chooserCount: 0, waitSum: 2, onHold: false },
+                { nickname: 'new1', joinOrder: 2, lastPlay: 4, matchCount: 0, chooserCount: 0, waitSum: 0, onHold: false },
+                { nickname: 'hold1', joinOrder: 3, lastPlay: 0, matchCount: 1, chooserCount: 0, waitSum: 0, onHold: true, holdStart: 2 }
+            ],
+            seen: ['exp1', 'exp2', 'new1', 'hold1'],
+            eventLog: [],
+            playerHistory: {},
+            plateBook: { exp1: { fp: { v: 2, lv: 100 }, thumb: 'data:image/png;base64,SHARED' } },
+            autoSeq: 1,
+            botId: null
+        };
         // exp2는 4판 대기(세이프가드 긴급) → 최상위, 그 다음 신입(new1), 그 다음 exp1, 보류(hold1)는 최하위
-        const sorted = ctx.getSortedPlayers({ key: 'priority', order: 'desc' });
+        const sorted = Store.getSortedPlayers({ key: 'priority', order: 'desc' });
         assert.equal(sorted.map(p => p.nickname).join(','), 'exp2,new1,exp1,hold1');
         // 신입 우선권이 꺼지면 new1은 경험자보다 아래로 내려간다
-        toggles['newcomer-toggle'].checked = false;
-        const scoreNewOff = ctx.calculateScore(ctx.room.players[2]).score;
-        const scoreExp1 = ctx.calculateScore(ctx.room.players[0]).score;
+        Store.setOption('newcomer', false);
+        const scoreNewOff = Store.calculateScore(Store.room.players[2]).score;
+        const scoreExp1 = Store.calculateScore(Store.room.players[0]).score;
         assert(scoreNewOff < scoreExp1, 'newcomer boost off should rank below higher-wait experienced');
-        toggles['newcomer-toggle'].checked = true;
-        // recordMatch: round 증가, waitSum/matchCount/chooserCount/history/eventLog 갱신
-        assert.equal(ctx.recordMatch('exp2', 'new1'), true);
-        assert.equal(ctx.room.round, 6);
-        assert.equal(ctx.room.players[1].matchCount, 3);
-        assert.equal(ctx.room.players[1].chooserCount, 1);
-        assert.equal(ctx.room.players[2].matchCount, 1);
-        assert.equal(ctx.room.players[2].chooserCount, 0);
-        assert.equal(ctx.room.eventLog.at(-1).type, 'match');
-        assert.equal(ctx.recordMatch('exp2', 'exp2'), false);
+        Store.setOption('newcomer', true);
+        // pushUndo + recordMatch + plateBook 격리/thumb 보존 확인
+        Store.pushUndo();
+        Store.room.plateBook.exp1.fp.lv = 999;
+        assert.equal(Store.recordMatch('exp2', 'new1'), true);
+        assert.equal(Store.room.round, 6);
+        assert.equal(Store.room.players[1].matchCount, 3);
+        assert.equal(Store.room.players[1].chooserCount, 1);
+        assert.equal(Store.room.players[2].matchCount, 1);
+        assert.equal(Store.room.players[2].chooserCount, 0);
+        assert.equal(Store.room.eventLog.at(-1).type, 'match');
+        assert.equal(Store.recordMatch('exp2', 'exp2'), false);
+        assert.equal(Store.undo(), true);
+        assert.equal(Store.room.round, 5);
+        assert.equal(Store.room.plateBook.exp1.fp.lv, 100);
+        assert.equal(Store.room.plateBook.exp1.thumb, 'data:image/png;base64,SHARED');
+        Store.resetRoom();
+        assert.equal(Store.room.players.length, 0);
+        assert.equal(events.join(','), 'undo,reset');
     });
     console.log((count - failures) + '/' + count + ' maintenance regression checks passed');
     if (failures) process.exitCode = 1;

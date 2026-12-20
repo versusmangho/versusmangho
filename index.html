@@ -439,8 +439,6 @@
       <button id="redo-btn" class="secondary">다시 실행</button>
       <div class="reset-action"><button id="reset-btn" class="quiet-danger">전체 초기화</button></div>
     </div>
-    <div id="match-msg" class="error"></div>
-    <div id="match-msg-success" class="success"></div>
   </section>
   </div>
 
@@ -466,50 +464,6 @@
       </thead>
       <tbody id="player-table-body"></tbody>
     </table>
-  </section>
-
-  <section class="card analysis-card hide-while-sharing">
-    <div class="analysis-header" id="analysis-toggle-btn" role="button" tabindex="0" aria-expanded="false">
-      <h2>📸 입장/퇴장 분석 (수동 · 스크린샷 붙여넣기)</h2>
-      <span class="toggle-icon">▼</span>
-    </div>
-    
-    <div class="analysis-body" id="analysis-content" style="display: none;">
-      <p class="guide-text">
-        페이지 아무 곳에서나 <b>Ctrl+V</b>를 누르세요. (자동 분석됨)
-      </p>
-      
-      <div class="analysis-controls">
-        <div class="paste-zone" id="zone-old">
-          <span class="placeholder">1. 이전</span>
-          <img id="img-old" class="preview-img" style="display:none;">
-        </div>
-        <div class="paste-zone" id="zone-new">
-          <span class="placeholder">2. 현재</span>
-          <img id="img-new" class="preview-img" style="display:none;">
-        </div>
-      </div>
-      
-      <div class="result-columns">
-        <div class="col col-leave">
-          <h3>퇴장</h3>
-          <div id="res-leave" class="col-content"></div>
-        </div>
-        <div class="col col-stay">
-          <h3>잔류</h3>
-          <div id="res-stay" class="col-content"></div>
-        </div>
-        <div class="col col-enter">
-          <h3>입장</h3>
-          <div id="res-enter" class="col-content"></div>
-        </div>
-      </div>
-
-      <div id="analysis-msg" class="analysis-status">대기 중...</div>
-    </div>
-    
-    <canvas id="processCanvas" style="display:none;"></canvas>
-    <canvas id="thumbCanvas" width="16" height="16" style="display:none;"></canvas>
   </section>
 
   <section class="card log-card">
@@ -1053,7 +1007,6 @@
       <button data-help-go="help-auto">게임 화면 자동 인식</button>
       <button data-help-go="help-host">방장 봇</button>
       <button data-help-go="help-popup">팝업</button>
-      <button data-help-go="help-manual">입장/퇴장 분석기(수동)</button>
       <button data-help-go="help-floor">층수 측정기</button>
       <button data-help-go="help-memo">패턴 메모</button>
       <button data-help-go="help-tier">티어별 난이도</button>
@@ -1129,15 +1082,6 @@
         </ul>
       </li>
       <li><b>권장 설정:</b> 게임은 창 모드 또는 테두리 없는 창 모드를 사용하고, 화면 공유 시 게임 창을 선택하세요.</li>
-    </ul>
-  </section>
-
-  <section class="card help-section" id="help-manual">
-    <h3>📸 입장/퇴장 분석기 (수동)</h3>
-    <ul class="help-list">
-      <li><b>사용법:</b> 매칭 도우미 탭에서 로비 스크린샷을 <b>Ctrl+V</b>로 2장 연속 붙여넣어 인원 변동을 분석합니다.</li>
-      <li><b>결과:</b> 퇴장은 빨간색, 잔류는 파란색, 입장은 초록색으로 분류됩니다.</li>
-      <li><b>주의:</b> 화면 공유 연결 중에는 이 기능이 자동으로 숨겨집니다.</li>
     </ul>
   </section>
 
@@ -1248,9 +1192,13 @@
 <script src="lib/varchive.js?v=20261220-r1"></script>
 <script src="lib/shell.js?v=20261220-r1"></script>
 
-<script src="script.js?v=20261220-r1"></script>
-<script src="tier-chart.js?v=20261220-hard"></script>
-<script src="auto-room.js?v=20261220-r1"></script>
+<script src="match/scoring.js?v=20261220-r3"></script>
+<script src="match/store.js?v=20261220-r3"></script>
+<script src="match/weights-ui.js?v=20261220-r3"></script>
+<script src="match/ui.js?v=20261220-r3"></script>
+<script src="tier-chart.js?v=20261220-r3"></script>
+<script src="match/room-tracker.js?v=20261220-r3"></script>
+<script src="auto-room.js?v=20261220-r3"></script>
 
 <script src="floor/core.js?v=20261220-fs2"></script>
 <script src="floor/memo.js?v=20261220-fs2"></script>

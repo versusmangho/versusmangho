@@ -1511,6 +1511,20 @@
         if (!$('scan-card')) return;
         bindOptions();
         $('scan-start-btn').addEventListener('click', runScan);
+        // 성과 스캔 단계 바 클릭/키보드 → 해당 카드로 바로 이동
+        document.querySelectorAll('#scan-flow li[data-scan-step]').forEach(li => {
+            const targets = { scan: 'scan-card', review: 'scan-review-card', compare: 'scan-upload-card', upload: 'scan-upload-card' };
+            li.setAttribute('role', 'button');
+            li.setAttribute('tabindex', '0');
+            const go = () => {
+                const el = $(targets[li.dataset.scanStep]);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            };
+            li.addEventListener('click', go);
+            li.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+            });
+        });
         $('scan-stop-btn').addEventListener('click', () => { state.stopAsked = true; });
         $('scan-clear-btn').addEventListener('click', () => {
             if (state.running || state.readingImages || state.uploading || state.comparing || !state.items.length) return;
