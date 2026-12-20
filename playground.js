@@ -26,13 +26,21 @@
         return typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
     }
 
+    // classic script 최상위 const/let은 window 프로퍼티가 아니므로 lexical scope를 우선 조회한다
+    const getSongDb = () => (typeof songDatabase !== 'undefined' ? songDatabase : global.songDatabase);
+    const getTagDb = () => (typeof songTagsDatabase !== 'undefined' ? songTagsDatabase : global.songTagsDatabase);
+    const getThumbRefs = () => (typeof thumbRefs !== 'undefined' ? thumbRefs : global.thumbRefs);
+    const getSigById = () => (typeof sigById !== 'undefined' ? sigById : global.sigById);
+    const getBtnHex = () => (typeof BTN_HEX !== 'undefined' ? BTN_HEX : (global.BTN_HEX || BTN_HEX_FALLBACK));
+    const getVaLabels = () => (typeof VA_TAG_LABELS !== 'undefined' ? VA_TAG_LABELS : (global.VA_TAG_LABELS || FALLBACK_VA_LABELS));
+
     function jacketUrl(id) {
-        const base = typeof global.VA_IMG_BASE === 'string' ? global.VA_IMG_BASE : 'https://v-archive.net/s3/images/jackets/';
+        const base = typeof VA_IMG_BASE === 'string' ? VA_IMG_BASE : (typeof global.VA_IMG_BASE === 'string' ? global.VA_IMG_BASE : 'https://v-archive.net/s3/images/jackets/');
         return `${base}${id}.jpg`;
     }
 
     function corsJacketUrl(id) {
-        const base = typeof global.LOPE_IMG_BASE === 'string' ? global.LOPE_IMG_BASE : 'https://img.xn--2o2bk9ff9x.com/';
+        const base = typeof LOPE_IMG_BASE === 'string' ? LOPE_IMG_BASE : (typeof global.LOPE_IMG_BASE === 'string' ? global.LOPE_IMG_BASE : 'https://img.xn--2o2bk9ff9x.com/');
         return `${base}${encodeURIComponent(String(id))}.webp`;
     }
 
@@ -54,7 +62,7 @@
     }
 
     function getSongInfo(id) {
-        const db = global.songDatabase;
+        const db = getSongDb();
         const s = (db && (db[id] || db[String(id)])) || null;
         return {
             name: s?.name || `곡 #${id}`,
@@ -104,8 +112,9 @@
         const ah = IH.aHashFromCanvas(cropCanvas);
         const dh = IH.dHashFromCanvas(cropCanvas);
         const color = IH.getColorGridFromCanvas(cropCanvas);
+        const sigMap = getSigById();
         const useSig = typeof global.jacketSig === 'function' && typeof global.sigDist === 'function' &&
-            typeof global.sigById !== 'undefined' && global.sigById && global.sigById.size > 0;
+            sigMap && sigMap.size > 0;
         const sig = useSig ? global.jacketSig(cropCanvas, 0, 0, cropCanvas.width, cropCanvas.height) : null;
 
         const list = refs.map(ref => {
@@ -117,7 +126,7 @@
             const colorPct = clamp((1 - cDist / 255) * 100, 0, 100);
             let sDist = null;
             if (sig) {
-                const refSig = global.sigById.get(ref.id);
+                const refSig = sigMap.get(ref.id);
                 if (refSig) sDist = global.sigDist(sig, refSig.sig);
             }
             const comboScore = hamTotal + cDist * 2.0 + (sDist !== null ? sDist * 1.5 : 0);
@@ -142,11 +151,13 @@
         const p = song?.patterns?.[btn]?.SC;
         if (!p) return [];
         const id = song.title;
+        const songDbRef = getSongDb();
+        const tagDbRef = getTagDb();
         let vaTags;
-        if (typeof global.getVarchivePatternTags === 'function' && global.songDatabase && global.songDatabase[parseInt(id, 10)] === song) {
+        if (typeof global.getVarchivePatternTags === 'function' && songDbRef && songDbRef[parseInt(id, 10)] === song) {
             vaTags = global.getVarchivePatternTags(id, btn, 'SC');
         } else {
-            const labels = (typeof global.VA_TAG_LABELS !== 'undefined' && global.VA_TAG_LABELS) || FALLBACK_VA_LABELS;
+            const labels = getVaLabels();
             vaTags = [];
             (Array.isArray(p.tags) ? p.tags : []).forEach(t => {
                 if (!t || !t.tagGroup || !t.tagCode) return;
@@ -157,7 +168,7 @@
         }
 
         let lopeTags;
-        if (typeof global.getLopePatternTags === 'function' && global.songTagsDatabase && global.songTagsDatabase[String(id)] === tagEntry) {
+        if (typeof global.getLopePatternTags === 'function' && tagDbRef && tagDbRef[String(id)] === tagEntry) {
             lopeTags = global.getLopePatternTags(id, btn, 'SC', vaTags);
         } else {
             const seen = new Set(vaTags);
@@ -182,7 +193,7 @@
 
     /* 선택한 버튼(SC 한정) 중 V-ARCHIVE + 로페봇 합산 태그가 minTags(3)개 이상인 채보 풀과
        5지선다 오답용 전체 SC 채보 풀을 함께 만든다. */
-    function buildTagQuizPool(buttons, songDb = global.songDatabase, tagDb = global.songTagsDatabase, minTags = MIN_QUIZ_TAGS) {
+    function buildTagQuizPool(buttons, songDb = getSongDb(), tagDb = getTagDb(), minTags = MIN_QUIZ_TAGS) {
         const btnSet = new Set((buttons || ALL_BUTTONS).filter(b => ALL_BUTTONS.includes(b)));
         const eligible = [];
         const allSc = [];
@@ -341,7 +352,7 @@
         const accent = light ? '#2563eb' : '#38bdf8';
         const pct = ((correctCount / history.length) * 100).toFixed(1);
         const dateStr = global.VMH?.ScanExport?.dateText ? global.VMH.ScanExport.dateText() : '';
-        const btnColors = (typeof global.BTN_HEX !== 'undefined' && global.BTN_HEX) || BTN_HEX_FALLBACK;
+        const btnColors = getBtnHex();
 
         const shown = history.slice(-20);
         const sheet = document.createElement('div');
@@ -562,12 +573,13 @@
         function runMatch() {
             if (!jacketState.img) return;
             const rect = drawCrop();
-            const refs = global.thumbRefs;
+            const refs = getThumbRefs();
             if (!Array.isArray(refs) || !refs.length) {
                 setStatus('자켓 해시 DB를 불러오는 중입니다… 잠시 후 자동으로 계산됩니다.');
                 if (!jacketState.waitTimer) {
                     jacketState.waitTimer = setInterval(() => {
-                        if (Array.isArray(global.thumbRefs) && global.thumbRefs.length) {
+                        const r = getThumbRefs();
+                        if (Array.isArray(r) && r.length) {
                             clearInterval(jacketState.waitTimer);
                             jacketState.waitTimer = null;
                             runMatch();
@@ -737,17 +749,19 @@
 
         const setQStatus = (msg) => { if (statusEl) statusEl.textContent = msg || ''; };
         const selectedButtons = () => ALL_BUTTONS.filter(b => quizState.buttons.has(b));
-        const btnColors = () => (typeof global.BTN_HEX !== 'undefined' && global.BTN_HEX) || BTN_HEX_FALLBACK;
+        const btnColors = () => getBtnHex();
 
         refreshQuizPoolInfo = function () {
-            const songReady = global.songDatabase && Object.keys(global.songDatabase).length > 0;
-            const tagReady = global.songTagsDatabase && Object.keys(global.songTagsDatabase).length > 0;
+            const sdb = getSongDb(), tdb = getTagDb();
+            const songReady = sdb && Object.keys(sdb).length > 0;
+            const tagReady = tdb && Object.keys(tdb).length > 0;
             if (!songReady || !tagReady) {
                 if (poolInfoEl) poolInfoEl.textContent = '곡·태그 DB 불러오는 중…';
                 if (!quizState.waitTimer) {
                     quizState.waitTimer = setInterval(() => {
-                        const sr = global.songDatabase && Object.keys(global.songDatabase).length > 0;
-                        const tr = global.songTagsDatabase && Object.keys(global.songTagsDatabase).length > 0;
+                        const s = getSongDb(), t = getTagDb();
+                        const sr = s && Object.keys(s).length > 0;
+                        const tr = t && Object.keys(t).length > 0;
                         if (sr && tr) {
                             clearInterval(quizState.waitTimer);
                             quizState.waitTimer = null;
@@ -778,10 +792,10 @@
         }
 
         function renderEmptyStage() {
-            stageEl.innerHTML = `<div class="pg-empty-result">
+            stageEl.innerHTML = `<div class="pg-empty-result"><p style="margin:0">
                 원하는 버튼(4B/5B/6B/8B)과 문제 수를 고른 뒤 <b>새 게임 시작</b>을 누르세요.<br>
                 V-ARCHIVE + 로페봇 태그를 <b>3개 이상</b> 가진 <b>SC 채보</b>만 출제됩니다.
-            </div>`;
+            </p></div>`;
         }
 
         function renderSummary() {
