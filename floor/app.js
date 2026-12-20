@@ -40,9 +40,17 @@ async function processImage(img, hash) {
         for (let i = 0; i < 5; i++) {
             const row = createLoadingRow(i + 1); resultList.appendChild(row); rows.push(row);
             const { x, y, w: tw, h: th } = versusSlotRect(i, W, H), by = (RATIO_Y_START + RATIO_THUMB_H) * H, bh = RATIO_BAR_H * H;
-            const thumb = cropToCanvas(img, x, y, tw, th), ah = aHashFromCanvas(thumb), dh = dHashFromCanvas(thumb), color = getColorGridFromCanvas(thumb);
-            row.matches = getSortedMatches(ah, dh, color); row.matchIndex = 0;
-            row.jacketSig = jacketSig(img, x, y, tw, th); // 라운드/결과 화면에서 이 곡을 찾을 때 쓰는 기준
+            const sigRes = sigTable.length ? nearestSigWithShift(img, { x, y, w: tw, h: th }, sigTable) : null;
+            const sr = sigRes ? sigRes.rect : { x, y, w: tw, h: th };
+            const slotSig = sigRes ? sigRes.sig : jacketSig(img, sr.x, sr.y, sr.w, sr.h);
+            const thumb = cropToCanvas(img, sr.x, sr.y, sr.w, sr.h), ah = aHashFromCanvas(thumb), dh = dHashFromCanvas(thumb), color = getColorGridFromCanvas(thumb);
+            row.matches = getSortedMatches(ah, dh, color, slotSig);
+            if (sigRes) {
+                const idx = row.matches.findIndex(m => String(m.id) === String(sigRes.hit.item.id));
+                if (idx > 0) row.matches.unshift(...row.matches.splice(idx, 1));
+            }
+            row.matchIndex = 0;
+            row.jacketSig = slotSig; // 라운드/결과 화면에서 이 곡을 찾을 때 쓰는 기준
             Object.assign(row, barFeatures(img, x, by, tw, bh));
             row.ready = displayMatch(row, 0, context);
         }

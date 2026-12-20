@@ -53,7 +53,10 @@ VMH.CaptureHub.onStatus((text, tone) => { if (tone === 'warn' && VMH.CaptureHub.
 VMH.CaptureHub.onChange(() => {
     // 연결/수신 대상이 바뀌기 전에 떠 둔 비동기 프레임을 나중에 적용하지 않는다.
     floorWorkVersion++;
-    if (!VMH.CaptureHub.receiving('floor')) Object.assign(autoCap, { lastKey: null, pendingKey: null, pendingCount: 0, markPendingKey: null, genCandId: null, genShownId: null, modeSwitchKey: null, modeSwitchCount: 0 });
+    if (!VMH.CaptureHub.receiving('floor')) {
+        Object.assign(autoCap, { lastKey: null, pendingKey: null, pendingCount: 0, markPendingKey: null, genCandId: null, genShownId: null, modeSwitchKey: null, modeSwitchCount: 0 });
+        if (typeof clearSigHistory === 'function') clearSigHistory();
+    }
     updateAutoCaptureUI();
 });
 
@@ -62,9 +65,9 @@ function readVersusBanPick(frame, W, H) {
     for (let i = 0; i < 5; i++) {
         const r = versusSlotRect(i, W, H);
         if (sigTable.length) {
-            // 자켓 시그니처로 가볍게 판정 (해시 방식의 약 1/7 비용). 곡 인식 자체는 밴픽으로 확정된 뒤 해시로 한다
-            const hit = nearestSig(jacketSig(frame, r.x, r.y, r.w, r.h), sigTable);
-            slots.push({ id: hit ? hit.item.id : null, ok: !!hit });
+            // 자켓 시그니처로 가볍게 판정 (해시 방식의 약 1/7 비용). 정위치 실패 시 연속 프레임 평균·±1~2px 이동 보정 포함
+            const res = nearestSigWithShift(frame, r, sigTable, `bp:${i}`);
+            slots.push({ id: res ? res.hit.item.id : null, ok: !!res });
         } else {
             const thumb = cropToCanvas(frame, r.x, r.y, r.w, r.h);
             const m = getSortedMatches(aHashFromCanvas(thumb), dHashFromCanvas(thumb), getColorGridFromCanvas(thumb));
@@ -104,6 +107,7 @@ async function autoCaptureMatchScreen(frame, W, H) {
 async function autoCaptureFrame(frame, W, H, info) {
     if (info && info.stale) {
         Object.assign(autoCap, { pendingKey: null, pendingCount: 0, markPendingKey: null, genCandId: null, genSince: 0, modeSwitchKey: null, modeSwitchCount: 0 });
+        if (typeof clearSigHistory === 'function') clearSigHistory();
         setAutoStatus('● 화면이 멈춰 있습니다 — 새 화면을 기다리는 중', 'warn');
         return;
     }
@@ -159,11 +163,14 @@ async function autoCaptureFrame(frame, W, H, info) {
 /* 일망호 방 화면의 선곡 자켓 → 후보 목록(Recheck 순서)과 확신 여부.
    자켓 시그니처가 확실히 맞으면 그 곡을 1위로 올린다 (BPM 글자·바를 뺀 부분만 보므로 더 정확).
    confident는 자동 인식이 '곡이 떠 있는 화면'인지 가를 때만 쓴다 — 붙여넣기는 항상 1위를 보여준다 */
-function readGeneralJacket(src, W, H) {
+function readGeneralJacket(src, W, H, frameKey = null) {
     const x = RATIO_GENERAL_X * W, y = RATIO_GENERAL_Y * H, w = RATIO_GENERAL_W * W, h = RATIO_GENERAL_H * H;
-    const thumb = cropToCanvas(src, x, y, w, h);
-    const matches = getSortedMatches(aHashFromCanvas(thumb), dHashFromCanvas(thumb), getColorGridFromCanvas(thumb));
-    const sigHit = sigTable.length ? nearestSig(jacketSig(src, x, y, w, h), sigTable) : null;
+    const sigRes = sigTable.length ? nearestSigWithShift(src, { x, y, w, h }, sigTable, frameKey) : null;
+    const sigHit = sigRes ? sigRes.hit : null;
+    const r = sigRes ? sigRes.rect : { x, y, w, h };
+    const sig = sigRes ? sigRes.sig : jacketSig(src, r.x, r.y, r.w, r.h);
+    const thumb = cropToCanvas(src, r.x, r.y, r.w, r.h);
+    const matches = getSortedMatches(aHashFromCanvas(thumb), dHashFromCanvas(thumb), getColorGridFromCanvas(thumb), sig);
     if (sigHit) {
         const i = matches.findIndex(m => String(m.id) === String(sigHit.item.id));
         if (i > 0) matches.unshift(...matches.splice(i, 1));
@@ -245,7 +252,7 @@ async function generalAutoTick(frame, W, H) {
         return;
     }
     resetModeSwitchProbe();
-    const now = Date.now(), g = readGeneralJacket(frame, W, H);
+    const now = Date.now(), g = readGeneralJacket(frame, W, H, 'gen:0');
     const idle = () => { if (!autoCap.statusHold || now > autoCap.statusHold) setAutoStatus(`● 자동 인식 중 — 선곡 대기${autoAreaNote()}`, 'live'); };
     if (!g.confident) { pauseGeneralCandidate(); idle(); return; }
     const id = String(g.matches[0].id);

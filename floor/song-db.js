@@ -221,12 +221,29 @@ async function ensureSongData(tId) {
     return getSongDataSync(tId);
 }
 
-function getSortedMatches(hashA, hashD, colorGrid) {
+function getSortedMatches(hashA, hashD, colorGrid, sig = null) {
     const W_COLOR = 2.0; // 색상 유사도 가중치
+    const W_SIG = 2.5;   // 12x8 시그니처(오버레이 제외 영역) 앙상블 가중치
+    const useSig = !!(sig && typeof sigById !== 'undefined' && sigById.size > 0 && typeof sigDist === 'function');
+    const useNcc = useSig && typeof sigStats === 'function' && typeof sigNcc === 'function';
+    const aSt = useNcc ? sigStats(sig) : null;
+    const nccValid = !!(aSt && aSt.norm / Math.sqrt(sig.length) >= 12);
     return thumbRefs.map(ref => {
         const hDist = hamDist(hashA, ref.ah) * W_AHASH + hamDist(hashD, ref.dh) * W_DHASH;
         const cDist = colorDist(colorGrid, ref.color);
-        return { id: ref.id, score: hDist + (cDist * W_COLOR) };
+        let score = hDist + (cDist * W_COLOR);
+        if (useSig) {
+            const refSig = sigById.get(ref.id);
+            if (refSig) {
+                let sDist = sigDist(sig, refSig.sig);
+                if (nccValid) {
+                    const c = sigNcc(sig, aSt.mean, aSt.norm, refSig.sig, refSig.mean, refSig.norm);
+                    if (c > 0) sDist = Math.min(sDist, (1 - c) * 120);
+                }
+                score += sDist * W_SIG;
+            }
+        }
+        return { id: ref.id, score };
     }).sort((a, b) => a.score - b.score);
 }
 function bestMatch(targetPh, targetColor, refMap) {

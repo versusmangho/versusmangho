@@ -28,8 +28,13 @@
     // 통째로 빠져 안 보이는 사람이 되고 퇴장이 찍힌다. 아바타·상태가 이만큼 이어지면 안정된 것으로 친다.
     // READY를 켜고 끄는 중의 쓸기 프레임은 그 사이 상태가 뒤집히므로 여기 걸리지 않는다
     const ROW_ANIM_TICKS = 4;
-    const ANIM_WINDOW = 5;           // 최근 이만큼의 로비 프레임 중
-    const ANIM_HITS = 3;             // 이만큼에서 그림이 튀면 '움직이는 명패'로 본다
+    // 움직이는 명패 감지(실측 images/moving_plate 80칸: 재현율 44% → 100%, 정지 ±2 잡음 오탐 0/710):
+    //   ① 창(최대 8장) 안의 두 프레임 전체 변위가 ANIM_DRIFT_MIN 초과 (느린 전체 애니메이션 포함)
+    //   ② 28칸 중 칸별 최대 L1 변위가 ANIM_CELL_MIN 초과인 칸이 ANIM_CELL_COUNT 개 이상 (국소 애니메이션)
+    const ANIM_MIN_FRAMES = 3;
+    const ANIM_DRIFT_MIN = 6;
+    const ANIM_CELL_MIN = 10;
+    const ANIM_CELL_COUNT = 2;
     const PAIR_STABLE_TICKS = 2;     // 라운드·결과 화면도 등장 연출 중에 읽히면 어긋나므로 두 번 확인
     const MATCH_CLEAR_TICKS = 4;     // 로비가 이만큼 보여야 판이 끝난 것으로 보고 다음 판을 받는다
     const LOBBY_TAB_TICKS = 2;       // 로비가 이만큼 연속으로 보이면 매칭 탭으로 넘긴다 (화면 자동 전환 옵션)
@@ -47,7 +52,7 @@
         rosterKey: null, rosterCount: 0,     // 연속으로 같은 명단이 보인 횟수
         absent: {}, present: {}, newStreak: 0, // 입·퇴장 딜레이: id별 연속으로 안 보인/보인 로비 프레임 수, 처음 보는 명패가 연속으로 있던 수
         rows: [],                            // 로비 칸별 { last: 직전 프레임 명패, streak: 같은 모양이 이어진 수, avStreak: 아바타·상태만 같은 수, held: 마지막으로 안정됐던 명패 }
-        rowArt: [],                          // 칸별 그림 이력 { win: 최근 그림들, hits: 최근 프레임의 튐 여부, animated: 움직이는 명패로 판명 }
+        rowArt: [],                          // 칸별 그림 이력 { win: 최근 그림들, animated: 움직이는 명패로 판명 }
         slots: [],                           // 직전 로비 프레임에서 칸마다 누가 있었는지 { id, fp } (자리로 사람을 잇는 데 쓴다)
         carryStreak: {},                     // id별 자리로 이어 붙인 프레임 수 (장부에 새 모양을 넣기 전 확인용)
         pairPrev: null, pairCount: 0,        // 직전 라운드·결과 화면의 두 명패 / 연속으로 같은 두 명이 보인 횟수
@@ -138,38 +143,66 @@
 
     /* ── 칸별 그림 이력 ─────────────────
        명패 그림이 애니메이션이면 한 장씩 비교해 봐야 위상이 어긋나 매번 남이 된다(실측 최대 49.9).
-       대신 그 칸에서 본 최근 그림들의 **색을 평균**내 지문에 붙여 둔다 — 평균은 애니메이션 내내 거의 안 변한다
-       (실측 4장 평균: 동일인 최대 18.9 / 타인 최소 30.4). 아바타가 바뀌면(= 사람이 바뀌면) 버린다.
+       대신 그 칸에서 본 최근 그림들의 **색 평균과 칸별 변동폭**을 지문에 붙여 둔다 — 안 움직이는 칸에
+       가중치를 높이는 역분산 가중 거리로 비교한다(실측 4장: 동일인 최대 12.8 / 타인 최소 25.7).
+       아바타가 바뀌면(= 사람이 바뀌면) 버린다.
        READY 프레임은 그림이 주황에 덮이므로 평균에 넣지 않되, 쌓아 둔 것은 그대로 둔다. */
-    function trackArt(kept, fp, prevFp) {
-        // 쌓아 둔 것은 그 자리에 있던 아바타의 것이다 — 아바타가 바뀌면 사람이 바뀐 것이니 버린다
-        let a = (kept && Room.fpAvatarSame(fp, kept.av)) ? kept : { win: [], hits: [], animated: false };
-        a.av = fp;
-        // 직전 프레임과 견줘 그림이 튀었나 — 같은 아바타·같은 상태일 때만 뜻이 있다
-        if (prevFp && Room.fpAvatarSame(fp, prevFp) && fp.nameState === prevFp.nameState && fp.art && prevFp.art) {
-            const d = Room.fpArtDist(fp, prevFp);
-            a.hits.push(d !== null && d > Room.ART_DIFF_MIN);
-            if (a.hits.length > ANIM_WINDOW) a.hits.shift();
-            if (a.hits.filter(Boolean).length >= ANIM_HITS) a.animated = true;
+    function isMovingWindow(win) {
+        if (win.length < ANIM_MIN_FRAMES) return false;
+        for (let i = 0; i < win.length; i++) {
+            for (let j = i + 1; j < win.length; j++) {
+                const d = Room.fpArtDist({ art: win[i] }, { art: win[j] });
+                if (d !== null && d > ANIM_DRIFT_MIN) return true;
+            }
         }
+        const len = win[0].length;
+        if (len >= 6 && len % 3 === 0 && Room.artCellDist) {
+            const C = len / 3;
+            let moved = 0;
+            for (let c = 0; c < C; c++) {
+                let cMax = 0;
+                for (let i = 0; i < win.length; i++) {
+                    for (let j = i + 1; j < win.length; j++) {
+                        const d = Room.artCellDist(win[i], win[j], c);
+                        if (d > cMax) cMax = d;
+                    }
+                }
+                if (cMax > ANIM_CELL_MIN && ++moved >= ANIM_CELL_COUNT) return true;
+            }
+        }
+        return false;
+    }
+
+    function trackArt(kept, fp) {
+        // 쌓아 둔 것은 그 자리에 있던 아바타의 것이다 — 아바타가 바뀌면 사람이 바뀐 것이니 버린다
+        const a = (kept && Room.fpAvatarSame(fp, kept.av)) ? kept : { win: [], animated: false };
+        a.av = fp;
         if (fp.art) {
             a.win.push(fp.art);
             if (a.win.length > Room.ART_AVG_CAP) a.win.shift();
+            if (!a.animated && isMovingWindow(a.win)) a.animated = true;
         }
-        // READY 프레임에도 붙여 준다 — 그림은 가려졌지만 여기서 쌓은 색 평균은 그 사람 것이다
+        // READY 프레임에도 붙여 준다 — 그림은 가려졌지만 여기서 쌓은 색 평균·변동폭은 그 사람 것이다
         if (a.win.length) {
-            const avg = new Array(a.win[0].length).fill(0);
-            for (const g of a.win) for (let k = 0; k < avg.length; k++) avg[k] += g[k] / a.win.length;
-            fp.artAvg = avg.map(Math.round);
-            fp.artN = a.win.length;
+            if (Room.artWinStats) {
+                const st = Room.artWinStats(a.win);
+                fp.artAvg = st.artAvg;
+                fp.artN = st.artN;
+                if (st.artSpread) fp.artSpread = st.artSpread;
+            } else {
+                const avg = new Array(a.win[0].length).fill(0);
+                for (const g of a.win) for (let k = 0; k < avg.length; k++) avg[k] += g[k] / a.win.length;
+                fp.artAvg = avg.map(Math.round);
+                fp.artN = a.win.length;
+            }
         }
         if (a.animated) fp.animated = true;
         return a;
     }
 
-    function trackRowArt(i, row, prev) {
+    function trackRowArt(i, row) {
         if (!usableRow(row)) { state.rowArt[i] = null; return; }
-        state.rowArt[i] = trackArt(state.rowArt[i], row.fp, usableRow(prev) ? prev.fp : null);
+        state.rowArt[i] = trackArt(state.rowArt[i], row.fp);
     }
 
     /* 칸마다 ROW_STABLE_TICKS 연속으로 같은 모양이 보였을 때의 명패만 쓰고, 그 사이엔 마지막으로 안정됐던 명패를 쓴다.
@@ -178,7 +211,7 @@
     function steadyRows(rows) {
         return rows.map((row, i) => {
             const s = state.rows[i];
-            trackRowArt(i, row, s && s.last);
+            trackRowArt(i, row);
             const streak = s && sameReading(s.last, row) ? s.streak + 1 : 1;
             const avStreak = s && sameAvatarReading(s.last, row) ? s.avStreak + 1 : 1;
             // 레벨도 같은 숫자가 이어져야 믿는다 — 한 장짜리 오독이 장부에 박히면 그 사람이 영영 남이 된다
@@ -593,8 +626,13 @@
         if (!L.fp.art && O.fp.art) fp.art = O.fp.art;
         if (O.fp.animated || L.fp.animated) fp.animated = true;
         if (fp.artAvg) fp.artAvg = fp.artAvg.slice();
+        if (fp.artSpread) fp.artSpread = fp.artSpread.slice();
         if (O.fp.artAvg) {
-            if (!fp.artAvg) { fp.artAvg = O.fp.artAvg.slice(); fp.artN = O.fp.artN; }
+            if (!fp.artAvg) {
+                fp.artAvg = O.fp.artAvg.slice();
+                if (O.fp.artSpread) fp.artSpread = O.fp.artSpread.slice();
+                fp.artN = O.fp.artN;
+            }
             else Room.mergeArt(fp, O.fp);
         }
         const lvs = [K.fp, D.fp].filter(f => f.lv != null).sort((x, y) => (y.lvAt || 0) - (x.lvAt || 0));
@@ -740,9 +778,7 @@
         for (const side of ['left', 'right']) {
             const plate = side === 'left' ? left : right;
             if (!plate || plate.empty || plate.unknown || !plate.fp) { state.pairArt[side] = null; continue; }
-            const before = prev && prev[side];
-            state.pairArt[side] = trackArt(state.pairArt[side], plate.fp,
-                (before && !before.empty && !before.unknown) ? before.fp : null);
+            state.pairArt[side] = trackArt(state.pairArt[side], plate.fp);
         }
         state.pairPrev = { left, right };
         if (!prev || !samePlate(prev.left, left) || !samePlate(prev.right, right)) { state.pairCount = 1; return { pending: true }; }

@@ -40,6 +40,7 @@
         on: false,        // 전체 스위치 — 기본 꺼짐
         chat: true,       // 넘긴 뒤 다음 순서 채팅 안내
         song: true,       // 대결 중 이번 곡의 난이도 안내
+        cmd: true,        // 로비 채팅 명령어 응답 (!순서·!정보·!곡·!티어·!추천·!레디·!명령어)
         text: '다음 순서: {목록}',
         textP2: '2픽은 봇입니다 — 다른 분을 골라주세요. 다음 순서: {목록}',
         textAsk: '게임이 종료되었습니다. 제게 방장을 넘겨주십시오',
@@ -76,15 +77,23 @@
     // 방 다시 만들기가 중간에 멈췄으면 이만큼 뒤에 이어서 — 방이 없으니 로비를 볼 일이 없어, 그냥 두면 영영 다시 안 한다
     const RESTART_RETRY_MS = 10000, RESTART_TRIES = 3;
     const HELPER_PROBE_MS = 10000; // 도우미를 못 찾았으면 이만큼마다 다시 찾아본다
+    const CMD_COOLDOWN_MS = 4000;  // 일반 채팅 명령어 응답 쿨타임
+    const CMD_READY_COOLDOWN_MS = 2000; // !레디 복구 명령어 쿨타임
+    const CHAT_SIG_SAME = 10;      // 128-bit 채팅 줄 지문 해밍 거리 — 이 안이면 같은 줄로 본다
+    const CHAT_SEEN_MAX = 24;
+    const PICK_TIERS = ['다이아4', '다이아2', '다이아1', '마스터', '그마'];
+    const PICK_BUTTONS = ['4B', '5B', '6B', '8B'];
 
     const state = { busy: false, latched: false, note: '', at: null,
-                    vsStreak: 0, songDone: false,
+                    vsStreak: 0, songDone: false, lastSongText: '',
                     unready: 0, readyRetryAt: 0, p2Streak: 0, p2Ready: 0, p2Told: false,
                     disbandStreak: 0, restartDone: false, handoffRetryAt: 0, lastFail: '',
                     restartPending: false, restartTries: 0, restartRetryAt: 0, restartSubmitted: false, restartLabel: '',
                     askPending: false, askTries: 0, askRetryAt: 0,
                     focusLost: false, retryAt: 0, settleSince: 0,
-                    problemPending: false, problemRetryAt: 0, problemSentAt: 0 };
+                    problemPending: false, problemRetryAt: 0, problemSentAt: 0,
+                    chatSeeded: false, chatSeen: [], vsChatSeeded: false, vsChatSeen: [], cmdAt: 0,
+                    lastSeats: null, lastYouRow: -1, lastTier: null };
 
     /* ── 설정 ───────────────── */
     function load() {
@@ -114,6 +123,8 @@
         state.disbandStreak = 0;
         state.restartPending = false; state.restartSubmitted = false; state.restartLabel = '';
         state.problemPending = false;
+        state.chatSeeded = false; state.chatSeen = [];
+        state.vsChatSeeded = false; state.vsChatSeen = [];
     }
     function assertWork() {
         if (!opts.on || !Hub.receiving('room') || (activeVersion !== null && activeVersion !== workVersion)) {
@@ -388,7 +399,9 @@
         const t = opts.textSong
             .replace(/\{라운드\}/g, 'R' + s.round).replace(/\{곡\}/g, s.title)
             .replace(/\{패턴\}/g, s.pattern).replace(/\{층수\}/g, s.floor).replace(/\{태그\}/g, s.tags);
-        return t.replace(/\s+/g, ' ').trim() || null;
+        const out = t.replace(/\s+/g, ' ').trim() || null;
+        if (out) state.lastSongText = out;
+        return out;
     }
 
     async function tellSong(text) {
@@ -469,6 +482,190 @@
         state.p2Told = true;
         run(async () => { await sendChat(text, LOBBY_CHAT); return '2픽이라 다른 분을 골라 달라고 알림'; },
             '2픽 안내 중…', () => { state.p2Told = false; });
+    }
+
+    /* ── 채팅 명령어 (!순서·!정보·!곡·!티어·!추천·!레디·!명령어) — 로비 & 대결 관전 공통 ───────────────── */
+    function resolveSeats(frm, W, H, marks, inVersus) {
+        if (!inVersus && frm) {
+            const s = seatsOf(frm, W, H);
+            if (s) return { seats: s, youRow: marks ? marks.youRow : -1 };
+        }
+        return state.lastSeats ? { seats: state.lastSeats, youRow: state.lastYouRow } : null;
+    }
+
+    function cmdOrderText(frm, W, H, marks, inVersus) {
+        const ctx = resolveSeats(frm, W, H, marks, inVersus);
+        if (!ctx) return '로비 인원을 읽지 못했습니다';
+        const order = queueOf(ctx.seats, ctx.youRow);
+        const parts = [];
+        for (let i = 0; i < order.length; i++) {
+            const s = ctx.seats.find(x => x.id === order[i]);
+            if (s) parts.push((i + 1) + '순위 ' + (s.row + 1) + '픽');
+        }
+        return parts.length ? '매칭 순서: ' + parts.join(' · ') : '대기 중인 플레이어가 없습니다';
+    }
+
+    function cmdInfoText(frm, W, H, marks, pickNum, inVersus) {
+        const ctx = resolveSeats(frm, W, H, marks, inVersus);
+        const row = pickNum - 1;
+        if (ctx && ctx.youRow === row) return pickNum + '픽: 방장 봇 (매칭 제외)';
+        const seat = ctx && ctx.seats.find(s => s.row === row);
+        const players = (typeof room !== 'undefined' && Array.isArray(room.players)) ? room.players : [];
+        const p = seat ? players.find(x => x.nickname === seat.id) : null;
+        if (!p) return pickNum + '픽에 플레이어가 없습니다';
+        if (typeof room !== 'undefined' && room.botId && room.botId === p.nickname) return pickNum + '픽: 방장 봇 (매칭 제외)';
+        if (typeof updateAverageWaitersStat === 'function') updateAverageWaitersStat();
+        const order = queueOf(ctx.seats, ctx.youRow);
+        const rank = order.indexOf(p.nickname);
+        const rankStr = p.onHold ? '보류' : (rank >= 0 ? (rank + 1) + '순위' : '대기 외');
+        const wait = Math.max(0, (room.round || 0) - (p.lastPlay || 0));
+        const sgOn = !!document.getElementById('safeguard-toggle')?.checked;
+        const sgTh = typeof safeguardThreshold === 'function' ? safeguardThreshold() : 4;
+        const sgTag = (!p.onHold && sgOn && wait >= sgTh) ? ' [세이프가드]' : '';
+        const matchStr = p.matchCount > 0 ? p.matchCount + '판(원디골 ' + (p.chooserCount || 0) + ')' : '신입';
+        const scoreStr = (!p.onHold && typeof calculateScore === 'function') ? ' · 점수 ' + calculateScore(p).toFixed(2) : '';
+        return pickNum + '픽: ' + rankStr + sgTag + ' · ' + matchStr + ' · 대기 ' + wait + 'R' + scoreStr;
+    }
+
+    function cmdSongText() {
+        return songText() || state.lastSongText || '인식된 최근 곡 정보가 없습니다';
+    }
+
+    function cmdTierText(frm, W, H, inVersus) {
+        let t = (!inVersus && Room.readLobbyTier) ? Room.readLobbyTier(frm, W, H) : null;
+        if (t) state.lastTier = t;
+        else t = state.lastTier;
+        if (!t) return '현재 지정된 티어를 읽지 못했습니다';
+        const list = typeof TIER_DIFFICULTY !== 'undefined' ? TIER_DIFFICULTY : [];
+        const entry = list.find(x => x.tier === t.tier && x.div === t.div);
+        if (!entry || typeof formatTierCopyText !== 'function') return '현재 티어: ' + t.label;
+        return '[출제 난이도] ' + formatTierCopyText(entry);
+    }
+
+    function cmdPickText() {
+        const tier = PICK_TIERS[Math.floor(Math.random() * PICK_TIERS.length)];
+        const count = 1 + Math.floor(Math.random() * PICK_BUTTONS.length);
+        const pool = PICK_BUTTONS.slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+        }
+        const chosen = pool.slice(0, count).sort((a, b) => PICK_BUTTONS.indexOf(a) - PICK_BUTTONS.indexOf(b));
+        return '추천: ' + tier + ' · ' + chosen.join('/');
+    }
+
+    function cmdHelpText() {
+        return '명령어: !순서 · !정보 1~8 · !곡(!층수) · !티어 · !추천 · !레디 · !도움말';
+    }
+
+    function buildCmdReply(cmd, arg, frm, W, H, marks, inVersus) {
+        if (cmd === 'order') return cmdOrderText(frm, W, H, marks, inVersus);
+        if (cmd === 'info')  return cmdInfoText(frm, W, H, marks, arg, inVersus);
+        if (cmd === 'song')  return cmdSongText();
+        if (cmd === 'tier')  return cmdTierText(frm, W, H, inVersus);
+        if (cmd === 'pick')  return cmdPickText();
+        if (cmd === 'help')  return cmdHelpText();
+        return null;
+    }
+
+    function seenChatSig(list, sig) {
+        return list.some(s => Room.chatSigDist(s, sig) <= CHAT_SIG_SAME);
+    }
+
+    function rememberChatSig(list, sig) {
+        if (seenChatSig(list, sig)) return;
+        list.push(sig);
+        if (list.length > CHAT_SEEN_MAX) list.splice(0, list.length - CHAT_SEEN_MAX);
+    }
+
+    /* 로비 채팅창 마지막 몇 줄을 보고 새로 올라온 명령어 하나에 답한다.
+       봇을 켠 직후·로비 복귀 직후에는 이미 남아 있는 옛 명령어에 답하지 않고 지문만 등록한다 */
+    function watchChat(frm, W, H, marks, back) {
+        if (!opts.cmd || !Room.readLobbyChat) return false;
+        const chat = Room.readLobbyChat(frm, W, H, { tail: 4 });
+        if (!state.chatSeeded || back) {
+            for (const line of chat.lines) rememberChatSig(state.chatSeen, line.sig);
+            state.chatSeeded = true;
+            return false;
+        }
+        let latest = null;
+        for (const line of chat.lines) {
+            if (seenChatSig(state.chatSeen, line.sig)) continue;
+            rememberChatSig(state.chatSeen, line.sig);
+            if (line.cmd) latest = line;
+        }
+        if (!latest || !ready()) return false;
+        const now = Date.now();
+        const cd = latest.cmd === 'ready' ? CMD_READY_COOLDOWN_MS : CMD_COOLDOWN_MS;
+        if (now - state.cmdAt < cd) return false;
+        state.cmdAt = now;
+
+        if (latest.cmd === 'ready') {
+            // 봇이 고장났을 때 쓰는 응급 복구 명령어 — 내부 걸쇠·재시도 타이머를 풀고 레디를 다시 맞춘다
+            state.latched = false; state.handoffRetryAt = 0; state.readyRetryAt = 0;
+            state.unready = 0; state.p2Streak = 0; state.p2Ready = 0; state.p2Told = false;
+            state.problemPending = false; state.lastFail = ''; state.settleSince = 0;
+            if (marks.youRow >= 2 && marks.hostBadge) {
+                run(() => pressReady(marks.youRow, true), '(!레디) 레디 누르는 중…');
+            } else if (marks.youRow === 1 && marks.hostBadge && rowReady(frm, W, H, 1) === true) {
+                run(() => pressReady(1, false), '(!레디) 2픽 레디 푸는 중…');
+            } else {
+                run(async () => {
+                    await sendChat('봇 상태를 초기화했습니다', LOBBY_CHAT);
+                    return '(!레디) 봇 상태 초기화';
+                }, '(!레디) 복구 중…');
+            }
+            return true;
+        }
+
+        const reply = buildCmdReply(latest.cmd, latest.arg, frm, W, H, marks, false);
+        if (!reply) return false;
+        run(async () => {
+            await sendChat(reply, LOBBY_CHAT);
+            return '채팅 명령어(!' + latest.cmd + (latest.arg ? ' ' + latest.arg : '') + ') — ' + reply;
+        }, '채팅 명령어 응답 중…');
+        return true;
+    }
+
+    /* 대결(관전) 화면 채팅창 — 직전 로비의 자리·티어 캐시를 써서 같은 명령어에 VERSUS_CHAT으로 답한다 */
+    function watchVersusChat(frm, W, H) {
+        if (!opts.cmd || !Room.readVersusChat) return false;
+        const chat = Room.readVersusChat(frm, W, H, { tail: 4 });
+        if (!state.vsChatSeeded) {
+            for (const line of chat.lines) rememberChatSig(state.vsChatSeen, line.sig);
+            state.vsChatSeeded = true;
+            return false;
+        }
+        let latest = null;
+        for (const line of chat.lines) {
+            if (seenChatSig(state.vsChatSeen, line.sig)) continue;
+            rememberChatSig(state.vsChatSeen, line.sig);
+            if (line.cmd) latest = line;
+        }
+        if (!latest || !ready()) return false;
+        const now = Date.now();
+        const cd = latest.cmd === 'ready' ? CMD_READY_COOLDOWN_MS : CMD_COOLDOWN_MS;
+        if (now - state.cmdAt < cd) return false;
+        state.cmdAt = now;
+
+        if (latest.cmd === 'ready') {
+            state.latched = false; state.handoffRetryAt = 0; state.readyRetryAt = 0;
+            state.unready = 0; state.p2Streak = 0; state.p2Ready = 0; state.p2Told = false;
+            state.problemPending = false; state.lastFail = ''; state.settleSince = 0;
+            run(async () => {
+                await sendChat('봇 상태를 초기화했습니다', VERSUS_CHAT);
+                return '(!레디) 대결 중 봇 상태 초기화';
+            }, '(!레디) 복구 중…');
+            return true;
+        }
+
+        const reply = buildCmdReply(latest.cmd, latest.arg, frm, W, H, null, true);
+        if (!reply) return false;
+        run(async () => {
+            await sendChat(reply, VERSUS_CHAT);
+            return '대결 채팅 명령어(!' + latest.cmd + (latest.arg ? ' ' + latest.arg : '') + ') — ' + reply;
+        }, '대결 채팅 명령어 응답 중…');
+        return true;
     }
 
     /* ── 방이 터졌을 때 다시 만들기 ─────────────────
@@ -638,7 +835,7 @@
         state.restartPending = false; state.restartTries = 0; state.restartRetryAt = 0;   // 방이 있다 — 다시 만들던 것은 끝났다
         state.restartSubmitted = false;
         state.restartLabel = '';
-        if (back) { state.readyRetryAt = 0; state.askPending = true; state.askTries = 0; state.askRetryAt = 0; }   // 새 판 — 레디와 방장 요청을 놓치지 않게
+        if (back) { state.readyRetryAt = 0; state.askPending = true; state.askTries = 0; state.askRetryAt = 0; state.chatSeeded = false; }   // 새 판 — 레디와 방장 요청을 놓치지 않게 (채팅은 새 기준선으로)
         // 오류 알림도 평소와 같은 도우미·공유·채팅 확인을 거친다.
         // 메뉴/플레이 화면에서는 누르지 않고, 로비가 확인된 다음 기회에 보낸다.
         if (state.problemPending && Date.now() >= state.problemRetryAt && ready()) {
@@ -653,7 +850,12 @@
             }, '선장 호출 안내 중…');
             return;
         }
+        // 대결 관전 중 명령어(!순서·!정보·!티어)가 쓸 수 있게 마지막 로비 자리·티어를 캐시해 둔다
         const marks = Room.lobbyMarks(frm, W, H);
+        const curSeats = seatsOf(frm, W, H);
+        if (curSeats) { state.lastSeats = curSeats; state.lastYouRow = marks.youRow; }
+        if (Room.readLobbyTier) { const t = Room.readLobbyTier(frm, W, H); if (t) state.lastTier = t; }
+        state.vsChatSeeded = false;
         if (marks.youRow === 0 && marks.hostBadge) {
             // 봇이 방장이다 — 1순위에게 넘긴다. 한 번 시작하면 방장에서 내려올 때까지 다시 시작하지 않지만(latched),
             // 사이클이 멈추면(화면이 기대와 달랐다) HANDOFF_RETRY_MS 뒤에 처음부터 다시 해 본다 — 한 번 어긋났다고
@@ -665,6 +867,7 @@
                     () => { state.latched = false; state.handoffRetryAt = Date.now() + HANDOFF_RETRY_MS; });
             }
             state.unready = 0; state.p2Streak = 0; state.p2Ready = 0; state.askPending = false;
+            if (!state.busy) watchChat(frm, W, H, marks, false);
             return;
         }
         state.latched = false; state.settleSince = 0; state.handoffRetryAt = 0;
@@ -682,6 +885,7 @@
         }
         watchP2(frm, W, H, marks);
         maybeReady(frm, W, H, marks);
+        if (!state.busy) watchChat(frm, W, H, marks, false);
     }
 
     /* 입·퇴장이 다 끝났는가 — 아직이면 기다린다고 한 번 적어 두고 false.
@@ -705,6 +909,7 @@
     function onScreen(frm, W, H, kind) {
         if (kind === 'round') {   // 새 라운드가 시작됐다 — 곡 안내를 한 번 더 할 차례
             state.vsStreak = 0; state.songDone = false;
+            state.vsChatSeeded = false; state.vsChatSeen = [];
             return;
         }
         if (kind === 'result') { state.vsStreak = 0; return; }
@@ -727,12 +932,17 @@
             return;
         }
         if (!Room.isVersusScreen(frm, W, H)) { state.vsStreak = 0; return; }
-        if (++state.vsStreak < VS_TICKS || !opts.song || state.songDone) return;
-        // 층수 탭이 아직 곡을 못 가렸으면 다음 프레임에 다시 본다 (대결은 길다)
-        const text = songText();
-        if (!text || !ready()) return;
-        state.songDone = true;
-        run(() => tellSong(text), '이번 곡 안내 중…', () => { state.songDone = false; });
+        if (++state.vsStreak < VS_TICKS) return;
+        // 곡 안내가 먼저, 아직 보낼 것이 없거나 이미 보냈으면 대결 채팅 명령어에 답한다
+        if (opts.song && !state.songDone) {
+            const text = songText();
+            if (text && ready()) {
+                state.songDone = true;
+                run(() => tellSong(text), '이번 곡 안내 중…', () => { state.songDone = false; });
+                return;
+            }
+        }
+        if (!state.busy) watchVersusChat(frm, W, H);
     }
 
     /* 방 다시 만들기 한 번. 멈추면 RESTART_RETRY_MS 뒤에 이어서(RESTART_TRIES번까지), 끝나면 접는다 */
@@ -858,7 +1068,7 @@
 
         const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s));
         const last = state.note ? ' · ' + esc(state.note) : '';
-        const what = '대기 중' + (opts.chat ? ' · 순서 안내' : '') + (opts.song ? ' · 곡 안내' : '');
+        const what = '대기 중' + (opts.chat ? ' · 순서 안내' : '') + (opts.song ? ' · 곡 안내' : '') + (opts.cmd ? ' · 명령어' : '');
 
         if (missing.length > 0) {
             el.innerHTML = '<span class="bot-status-tag warn">준비 필요</span><span class="bot-status-text">필요: ' + missing.join(', ') + '</span>'
@@ -874,7 +1084,7 @@
 
     function bind() {
         load();
-        const map = { 'auto-host-toggle': 'on', 'auto-host-chat': 'chat', 'auto-host-song': 'song' };
+        const map = { 'auto-host-toggle': 'on', 'auto-host-chat': 'chat', 'auto-host-song': 'song', 'auto-host-cmd': 'cmd' };
         for (const [id, k] of Object.entries(map)) {
             const el = $(id);
             if (!el) continue;
@@ -943,7 +1153,8 @@
     window.VMH = window.VMH || {};
     window.VMH.AutoHost = { opts, state, render, onLobby, onScreen, busy: () => state.busy,
                             _cycle: cycle, _askHost: askHost, _tellSong: tellSong,
-                            _recreate: recreate, _roomText: roomText, _songText: songText, _chatText: chatText, _settledYouRow: settledYouRow };
+                            _recreate: recreate, _roomText: roomText, _songText: songText, _chatText: chatText, _settledYouRow: settledYouRow,
+                            _watchChat: watchChat, _watchVersusChat: watchVersusChat, _cmdReply: buildCmdReply };
     // 붙인 뒤에 bind — bind가 부르는 refreshUI(봇 보류 맞추기)가 VMH.AutoHost를 본다
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
     else bind();

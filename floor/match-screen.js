@@ -38,14 +38,33 @@ const SIG_W = 12, SIG_H = 8, SIG_X0 = 0.06, SIG_X1 = 0.94, SIG_Y0 = 0.2, SIG_Y1 
 // 실제 스샷 기준: 같은 자켓 1~4, 다른 자켓·'?' 칸·밴픽창 등 엉뚱한 자리는 12 이상
 const SIG_MAX_DIST = 8;     // 칸별 평균 색 차이(0~255)가 이보다 작아야 같은 자켓
 const SIG_MAX_RATIO = 0.5;  // 1위가 2위보다 확실히 가까워야 인정
-let sigTable = [];          // [{ id, sig }] — hashes.json thumbnails[].sig
+// 밝기/감마/HDR/오버레이 편차 보정용 2차 판정 (정규화 상관계수 NCC)
+const SIG_NCC_MIN = 0.94;       // 구조·색상 상관도가 이 이상이어야 같은 자켓
+const SIG_NCC_MAX_RATIO = 0.5;  // (1 - 1위 NCC) <= (1 - 2위 NCC) * 0.5
+const SIG_NCC_MAX_L1 = 55;      // 절대 색 차이가 지나치게 크면(색 반전 등) 기각
+const SIG_NCC_MIN_STD = 12;     // 단색·무늬 없는 칸은 상관계수가 불안정하므로 기각
+let sigTable = [];          // [{ id, sig, mean, norm }] — hashes.json thumbnails[].sig
+let sigById = new Map();    // id -> { sig, mean, norm } (getSortedMatches 앙상블용)
+
+function sigStats(sig) {
+    let sum = 0;
+    for (let i = 0; i < sig.length; i++) sum += sig[i];
+    const mean = sum / sig.length;
+    let sq = 0;
+    for (let i = 0; i < sig.length; i++) { const d = sig[i] - mean; sq += d * d; }
+    return { mean, norm: Math.sqrt(sq) };
+}
 
 function loadSigTable(thumbs) {
     sigTable = thumbs.filter(t => t.sig).map(t => {
         const sig = Uint8Array.from(atob(t.sig), c => c.charCodeAt(0));
         if (sig.length !== SIG_W * SIG_H * 3) throw new Error('잘못된 자켓 시그니처');
-        return { id: t.id, sig };
+        let sum = 0; for (let i = 0; i < sig.length; i++) sum += sig[i];
+        const mean = sum / sig.length;
+        let sq = 0; for (let i = 0; i < sig.length; i++) { const d = sig[i] - mean; sq += d * d; }
+        return { id: t.id, sig, mean, norm: Math.sqrt(sq) };
     });
+    if (typeof sigById !== 'undefined') sigById = new Map(sigTable.map(it => [it.id, it]));
 }
 
 function jacketSig(src, x, y, w, h) {
@@ -71,13 +90,89 @@ function sigDist(a, b) {
     return d / a.length;
 }
 
-function nearestSig(sig, list) {
+function sigNcc(a, aMean, aNorm, b, bMean, bNorm) {
+    if (aNorm <= 0 || bNorm <= 0) return -1;
+    let dot = 0;
+    for (let i = 0; i < a.length; i++) dot += (a[i] - aMean) * (b[i] - bMean);
+    return dot / (aNorm * bNorm);
+}
+
+function nearestSigScan(sig, list) {
     let best = null, bestD = Infinity, secondD = Infinity;
     for (const it of list) {
         const d = sigDist(sig, it.sig);
         if (d < bestD) { secondD = bestD; bestD = d; best = it; } else if (d < secondD) secondD = d;
     }
-    return (best && bestD <= SIG_MAX_DIST && bestD <= secondD * SIG_MAX_RATIO) ? { item: best, d: bestD } : null;
+    if (best && bestD <= SIG_MAX_DIST && bestD <= secondD * SIG_MAX_RATIO) {
+        return { hit: { item: best, d: bestD }, bestD, bestNcc: 1 };
+    }
+    // 1차 절대 색 거리에서 놓쳤으면 밝기/감마 변화에 불변인 NCC로 2차 판정
+    const aSt = sigStats(sig);
+    if (aSt.norm / Math.sqrt(sig.length) < SIG_NCC_MIN_STD) return { hit: null, bestD, bestNcc: -1 };
+    let nBest = null, nBestC = -Infinity, nSecondC = -Infinity;
+    for (const it of list) {
+        const bSt = it.norm !== undefined ? it : sigStats(it.sig);
+        const c = sigNcc(sig, aSt.mean, aSt.norm, it.sig, bSt.mean, bSt.norm);
+        if (c > nBestC) { nSecondC = nBestC; nBestC = c; nBest = it; } else if (c > nSecondC) nSecondC = c;
+    }
+    if (nBest && nBestC >= SIG_NCC_MIN && (1 - nBestC) <= (1 - nSecondC) * SIG_NCC_MAX_RATIO) {
+        const nBestL1 = sigDist(sig, nBest.sig);
+        if (nBestL1 <= SIG_NCC_MAX_L1) {
+            return { hit: { item: nBest, d: +((1 - nBestC) * 100).toFixed(2), ncc: nBestC }, bestD, bestNcc: nBestC };
+        }
+    }
+    return { hit: null, bestD, bestNcc: nBestC };
+}
+
+function nearestSig(sig, list) {
+    return nearestSigScan(sig, list).hit;
+}
+
+/* 창모드 테두리·비정수 스케일링으로 자켓 좌표가 1~3px 어긋난 경우를 보정한다.
+   정위치(0,0)가 통과하거나 애초에 자켓과 거리가 너무 먼 배경(로비 등)이면 추가 탐색을 건너뛴다. */
+const SIG_SHIFT_OFFSETS = [
+    [-1, 0], [1, 0], [0, -1], [0, 1],
+    [-1, -1], [1, -1], [-1, 1], [1, 1]
+];
+const SIG_SHIFT_GATE_L1 = 26;
+const SIG_SHIFT_GATE_NCC = 0.72;
+// 연속 프레임 누적 평균(저화질 스트림 압축 노이즈 완화): 같은 자켓일 때만 직전 프레임과 평균낸다
+const SIG_BLEND_MAX_DIFF = 16;
+const prevFrameSigs = new Map();
+function clearSigHistory() { prevFrameSigs.clear(); }
+function blendFrameSig(key, sig) {
+    if (!key) return null;
+    const prev = prevFrameSigs.get(key);
+    prevFrameSigs.set(key, sig);
+    if (!prev || prev.length !== sig.length || sigDist(prev, sig) > SIG_BLEND_MAX_DIFF) return null;
+    const avg = new Uint8Array(sig.length);
+    for (let i = 0; i < sig.length; i++) avg[i] = (prev[i] + sig[i] + 1) >> 1;
+    return avg;
+}
+
+function nearestSigWithShift(src, r, list, frameKey = null) {
+    const sig0 = jacketSig(src, r.x, r.y, r.w, r.h);
+    const blended = blendFrameSig(frameKey, sig0);
+    const scan0 = nearestSigScan(sig0, list);
+    if (scan0.hit) return { hit: scan0.hit, sig: sig0, rect: r };
+    if (blended) {
+        const bHit = nearestSig(blended, list);
+        if (bHit) return { hit: bHit, sig: blended, rect: r };
+    }
+    if (!list.length || r.w < 20 || r.h < 20) return null;
+    if (scan0.bestD > SIG_SHIFT_GATE_L1 && scan0.bestNcc < SIG_SHIFT_GATE_NCC) return null;
+    const step = Math.max(1, Math.round(r.w * 0.018));
+    let best = null;
+    for (const [ox, oy] of SIG_SHIFT_OFFSETS) {
+        const rx = r.x + ox * step, ry = r.y + oy * step;
+        if (rx < 0 || ry < 0) continue;
+        const sig = jacketSig(src, rx, ry, r.w, r.h);
+        const hit = nearestSig(sig, list);
+        if (!hit) continue;
+        if (!best || hit.d < best.hit.d) best = { hit, sig, rect: { x: rx, y: ry, w: r.w, h: r.h } };
+        if (!hit.ncc && hit.d <= SIG_MAX_DIST * 0.6) break;
+    }
+    return best;
 }
 
 function barFeatures(src, x, y, w, h) {
@@ -166,36 +261,37 @@ function currentMatchEntry() {
     return (entry && entry.rows.some(r => r.jacketSig)) ? entry : null;
 }
 
-function identifyJacket(src, r, rows) {
-    const sig = jacketSig(src, r.x, r.y, r.w, r.h);
+function identifyJacket(src, r, rows, frameKey = null) {
     const cards = rows.filter(row => row.jacketSig).map(row => ({ sig: row.jacketSig, row }));
-    const hit = cards.length ? nearestSig(sig, cards) : null;
-    if (hit) return { row: hit.item.row, id: hit.item.row.getAttribute('data-title-id'), d: hit.d, sig, rect: r };
-    const db = nearestSig(sig, sigTable);
-    if (!db) return null;
+    if (cards.length) {
+        const res = nearestSigWithShift(src, r, cards, frameKey ? frameKey + ':c' : null);
+        if (res) return { row: res.hit.item.row, id: res.hit.item.row.getAttribute('data-title-id'), d: res.hit.d, sig: res.sig, rect: res.rect };
+    }
+    const res = nearestSigWithShift(src, r, sigTable, frameKey);
+    if (!res) return null;
     // 카드 자켓 비교는 빗나갔어도 같은 곡이 이미 카드에 있으면 그 카드로 본다
-    const same = rows.find(row => row.getAttribute('data-title-id') === String(db.item.id)) || null;
-    return { row: same, id: String(db.item.id), d: db.d, sig, rect: r };
+    const same = rows.find(row => row.getAttribute('data-title-id') === String(res.hit.item.id)) || null;
+    return { row: same, id: String(res.hit.item.id), d: res.hit.d, sig: res.sig, rect: res.rect };
 }
 
 /* 라운드/결과 화면이면 { rounds: [칸...], bans: [칸...] }, 아니면 null. 칸 = { row, id, d, sig, rect } */
 function readMatchScreen(src, W, H, rows) {
     const sx = W / BASE_W, sy = H / BASE_H;
     const rect = (b, k = 0) => ({ x: b.x * sx, y: (b.y + (b.step || 0) * k) * sy, w: b.size * sx, h: b.size * sy });
-    const readRounds = (boxes) => {
+    const readRounds = (boxes, prefix) => {
         const found = [];
         for (let k = 0; k < 3; k++) {
-            const hits = boxes.map(b => identifyJacket(src, rect(b, k), rows)).filter(Boolean).sort((a, b) => a.d - b.d);
+            const hits = boxes.map((b, bi) => identifyJacket(src, rect(b, k), rows, `${prefix}:${k}:${bi}`)).filter(Boolean).sort((a, b) => a.d - b.d);
             if (!hits.length) break; // 라운드는 1부터 이어져야 한다 ('?' 칸에서 멈춤)
             found.push(hits[0]);
         }
         return found;
     };
-    const roundScreen = readRounds([ROUND_SMALL, ROUND_BIG]);
-    const resultScreen = readRounds([RESULT_BOX]);
+    const roundScreen = readRounds([ROUND_SMALL, ROUND_BIG], 'rd');
+    const resultScreen = readRounds([RESULT_BOX], 'rs');
     if (!roundScreen.length && !resultScreen.length) return null;
     if (resultScreen.length > roundScreen.length) return { rounds: resultScreen, bans: [] };
-    const bans = BAN_BOXES.map(b => identifyJacket(src, rect(b), rows)).filter(Boolean);
+    const bans = BAN_BOXES.map((b, bi) => identifyJacket(src, rect(b), rows, `ban:${bi}`)).filter(Boolean);
     return { rounds: roundScreen, bans };
 }
 

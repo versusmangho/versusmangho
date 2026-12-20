@@ -402,6 +402,7 @@
     <button class="tab-btn" data-tab-btn="tier" role="tab" aria-selected="false">티어별 난이도</button>
     <button class="tab-btn" data-tab-btn="scan" role="tab" aria-selected="false">성과 스캔</button>
     <button class="tab-btn" data-tab-btn="bot" role="tab" aria-selected="false">방장 봇</button>
+    <button class="tab-btn" data-tab-btn="playground" role="tab" aria-selected="false">놀이터</button>
     <button class="tab-btn" data-tab-btn="options" role="tab" aria-selected="false">옵션</button>
     <button class="tab-btn" data-tab-btn="help" role="tab" aria-selected="false">도움말</button>
   </div>
@@ -807,6 +808,13 @@
         </div>
       </div>
     </div>
+    <div class="bot-setting-group">
+      <label class="option-row">
+        <span class="switch"><input type="checkbox" id="auto-host-cmd" checked /><span class="slider"></span></span>
+        <span class="option-name">채팅 명령어 응답 (로비 · 대결 관전)</span>
+        <button type="button" class="help-tip" data-tip="로비 또는 대결 관전 채팅창에 올라온 명령어를 읽어 자동으로 답합니다.&#10;• !순서 : 전체 매칭 대기 순서 안내&#10;• !정보 1~8 : 해당 픽의 순위·판수·대기·점수 안내&#10;• !곡 / !층수 : 최근 인식된 곡의 층수·태그 안내&#10;• !티어 : 현재 로비에 지정된 티어의 출제 난이도 범위 안내&#10;• !추천 : 다이아4·2·1·마스터·그마 및 4/5/6/8B(1~4개) 랜덤 추천&#10;• !레디 : 봇이 고장났을 때 상태 초기화 및 레디 복구&#10;• !명령어 / !도움말 / !도움 : 명령어 목록 안내" aria-label="도움말">?</button>
+      </label>
+    </div>
   </section>
 
   <section class="card options-card" id="opt-auto-host-room">
@@ -827,6 +835,103 @@
 
 <!-- ── 옵션 탭 ─────────────────
      켜고 끄는 것은 전부 여기. 옵션 설명은 도움말 탭이 아니라 각 칸 안에 같이 둔다 -->
+<!-- ── 놀이터 탭 ─────────────────
+     1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
+     2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
+     결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground.js. -->
+<div data-tab-panel="playground" hidden>
+<main>
+  <section class="card pg-card">
+    <div class="card-head pg-head-bar">
+      <div class="pg-subtabs" role="tablist" aria-label="놀이터 기능 선택">
+        <button type="button" class="pg-subtab active" data-pg-mode="jacket" role="tab" aria-selected="true">🖼️ 닮은 자켓 찾기</button>
+        <button type="button" class="pg-subtab" data-pg-mode="tagquiz" role="tab" aria-selected="false">🏷️ 태그 채보 맞추기</button>
+      </div>
+      <div id="pg-jacket-sort-wrap" class="seg" role="radiogroup" aria-label="정렬 기준">
+        <label><input type="radio" name="pg-sort" value="combo" checked><span>종합 (구조+색감)</span></label>
+        <label><input type="radio" name="pg-sort" value="hamming"><span>해밍거리만 (구조)</span></label>
+      </div>
+    </div>
+
+    <!-- ── 서브 1: 닮은 자켓 찾기 ── -->
+    <div id="pg-panel-jacket">
+      <div class="pg-layout">
+        <div class="pg-input-col">
+          <div id="pg-dropzone" class="pg-dropzone" tabindex="0" role="button" aria-label="이미지 업로드 영역">
+            <input id="pg-file-input" type="file" accept="image/*" hidden />
+            <div class="pg-drop-empty" id="pg-drop-empty">
+              <div class="pg-drop-icon">🖼️</div>
+              <p class="pg-drop-title">이미지를 올리거나 끌어다 놓으세요</p>
+              <p class="pg-drop-sub">클릭 · 드래그 앤 드롭 · <b>Ctrl+V</b> 붙여넣기</p>
+            </div>
+            <div class="pg-crop-wrap" id="pg-crop-wrap" hidden>
+              <canvas id="pg-crop-canvas" width="240" height="240"></canvas>
+              <span class="pg-crop-hint">드래그로 위치 이동 · 휠로 확대</span>
+            </div>
+          </div>
+
+          <div class="pg-controls" id="pg-controls" hidden>
+            <label class="pg-zoom-label">
+              <span>확대</span>
+              <input id="pg-zoom-slider" type="range" min="1" max="3" step="0.05" value="1" />
+              <span id="pg-zoom-val" class="pg-mono">1.00×</span>
+            </label>
+            <div class="pg-btn-row">
+              <button id="pg-reset-crop" class="secondary" type="button">중앙 초기화</button>
+              <button id="pg-pick-again" class="secondary" type="button">다른 이미지</button>
+            </div>
+          </div>
+          <p id="pg-status" class="pg-status" role="status"></p>
+        </div>
+
+        <div class="pg-result-col">
+          <div id="pg-empty-result" class="pg-empty-result">
+            이미지를 올리면 자동으로 정사각형으로 크롭해<br>전체 DJMAX 자켓 중 가장 비슷한 곡을 찾아드립니다.
+          </div>
+          <div id="pg-hero" class="pg-hero" hidden></div>
+        </div>
+      </div>
+
+      <div id="pg-ranking-wrap" class="pg-ranking-wrap" hidden>
+        <h3 class="pg-subhead">비슷한 자켓 TOP 2 ~ 10</h3>
+        <div id="pg-ranking" class="pg-ranking"></div>
+      </div>
+    </div>
+
+    <!-- ── 서브 2: 태그 채보 맞추기 (SC · 태그 3개 이상 · 5지선다) ── -->
+    <div id="pg-panel-tagquiz" hidden>
+      <div class="pg-quiz-bar">
+        <div class="pg-quiz-group">
+          <span class="pg-quiz-label">버튼 (SC 한정)</span>
+          <div class="pg-btn-toggles" id="pg-quiz-buttons" role="group" aria-label="출제 버튼 선택">
+            <button type="button" class="pg-btn-chip active" data-qbtn="4B" aria-pressed="true">4B</button>
+            <button type="button" class="pg-btn-chip active" data-qbtn="5B" aria-pressed="true">5B</button>
+            <button type="button" class="pg-btn-chip active" data-qbtn="6B" aria-pressed="true">6B</button>
+            <button type="button" class="pg-btn-chip active" data-qbtn="8B" aria-pressed="true">8B</button>
+          </div>
+        </div>
+        <div class="pg-quiz-group">
+          <span class="pg-quiz-label">문제 수</span>
+          <div class="seg" role="radiogroup" aria-label="문제 수">
+            <label><input type="radio" name="pg-qcount" value="5"><span>5문제</span></label>
+            <label><input type="radio" name="pg-qcount" value="10" checked><span>10문제</span></label>
+            <label><input type="radio" name="pg-qcount" value="20"><span>20문제</span></label>
+            <label><input type="radio" name="pg-qcount" value="0"><span>무한</span></label>
+          </div>
+        </div>
+        <div class="pg-quiz-actions">
+          <span id="pg-quiz-pool-info" class="pg-status"></span>
+          <button id="pg-quiz-start" class="primary" type="button">새 게임 시작</button>
+        </div>
+      </div>
+
+      <p id="pg-quiz-status" class="pg-status" role="status"></p>
+      <div id="pg-quiz-stage" class="pg-quiz-stage"></div>
+    </div>
+  </section>
+</main>
+</div>
+
 <div data-tab-panel="options" hidden>
 <main>
   <section class="card options-card">
@@ -1012,6 +1117,7 @@
     <ul class="help-list">
       <li><b>채팅 치환자:</b> <code>{목록}</code>은 대기 순위 및 픽 번호로 치환됩니다.</li>
       <li><b>곡 안내 치환자:</b> <code>{라운드}</code>, <code>{곡}</code>, <code>{패턴}</code>, <code>{층수}</code>, <code>{태그}</code>를 지원합니다. 화면 공유 대상을 둘 다로 설정해야 합니다.</li>
+      <li><b>채팅 명령어:</b> 로비 또는 대결 관전 채팅창에 <code>!순서</code>(전체 매칭 순서), <code>!정보 1~8</code>(해당 픽 순위·판수·대기·점수), <code>!곡</code>·<code>!층수</code>(최근 곡 정보), <code>!티어</code>(현재 로비에 지정된 티어의 출제 난이도 범위), <code>!추천</code>(다이아4·2·1·마스터·그마 및 4/5/6/8B 1~4개 랜덤), <code>!레디</code>(봇 고장·멈춤 시 상태 초기화 및 레디 복구), <code>!명령어</code>·<code>!도움말</code>·<code>!도움</code>을 입력하면 봇이 채팅으로 응답합니다.</li>
       <li><b>방 다시 만들기:</b> 방 해체 감지 시 설정된 이름과 비밀번호로 방을 다시 생성합니다. <code>{날짜}</code> 치환자를 지원합니다.</li>
       <li><b>작업 중단:</b> 봇을 끄거나 화면 공유 대상을 바꾸면 진행 중인 작업의 다음 입력부터 중단합니다. 다시 켜도 이전 작업을 이어서 누르지 않습니다.</li>
       <li><b>오류 안내:</b> 봇 작업이 실패하면 로비에서 “문제가 발생했습니다. 선장을 호출해주세요.”를 보냅니다. 연결과 채팅 화면을 확인할 수 있을 때 전송하며, 반복 오류는 1분 이내에 다시 알리지 않습니다.</li>
@@ -1136,7 +1242,7 @@
 <script src="lib/tabs.js?v=20261125-polish2"></script>
 <script src="lib/notify.js"></script>
 <script src="lib/popup.js?v=20261125-audit-fix"></script>
-<script src="lib/djmax-room.js?v=20261122-playing-level"></script>
+<script src="lib/djmax-room.js?v=20261220-cmd"></script>
 <script src="lib/incidents.js?v=20261122-int-rect"></script>
 
 <script src="script.js?v=20261206-audit"></script>
@@ -1160,6 +1266,9 @@
 <script src="scan/app.js?v=20261206-audit"></script>
 
 <!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · scan/app.js(도우미 호출) 다음이어야 한다 -->
-<script src="auto-host.js?v=20261125-modular"></script>
+<script src="auto-host.js?v=20261220-cmd"></script>
+
+<!-- 놀이터 — lib/imghash.js와 floor/* (thumbRefs, songDatabase, selectSongFromSearch) 다음이어야 한다 -->
+<script src="playground.js?v=20261220-pg"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@
 !/tier-chart.js
 !/auto-room.js
 !/auto-host.js
+!/playground.js
 !/generate-hashes.js
 !/maintenance-regression-test.js
 !/hash-tool.html
