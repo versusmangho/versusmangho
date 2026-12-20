@@ -4,7 +4,9 @@
 # 페이지
 !/index.html
 !/floor.html
-!/style.css
+!/styles/
+/styles/*
+!/styles/*.css
 
 # 스크립트
 !/tier-chart.js

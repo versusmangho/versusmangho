@@ -1,0 +1,39 @@
+/* ── 디자인 토큰 & z-index 계층 ─────────────────
+   층수 측정기 쪽 디자인(유리효과 카드 · 부드러운 모서리 · Orbitron 숫자)을 기준으로 삼고
+   모든 탭이 동일한 토큰(--bg-card, --border-color 등)을 공유한다.
+
+   층(z-index) 순서:
+     -1  배경 빛(body::before)
+     5   카드 안 배지(.round-badge)
+     20  본문 안 드롭다운(#songSearchResults) — 헤더보다 낮아야 한다
+     30  붙박이 헤더(header)
+     80  티어 복사 토스트(#tier-copy-msg)
+     90  전역 플로팅 툴팁(.vmh-tooltip)
+     100 화면 전체를 덮는 모달(.help-modal)
+   본문 쪽에 30 이상을 주면 스크롤할 때 헤더를 가린다. */
+:root {
+  color-scheme: dark;
+  --bg-main:        #0d1016;
+  --bg-card:        rgba(22, 27, 36, 0.78);   /* 유리 카드 */
+  --bg-card-hover:  rgba(28, 35, 47, 0.92);
+  --bg-sunken:      rgba(13, 16, 22, 0.72);   /* 카드 안쪽 한 단 들어간 면 */
+  --border-color:   rgba(255, 255, 255, 0.09);
+  --border-strong:  rgba(255, 255, 255, 0.18);
+  --accent-blue:    #0891b2;                  /* DJMAX V 시안 */
+  --accent-bright:  #22d3ee;                  /* 어두운 바탕 위 강조 글자 */
+  --accent-indigo:  #0e7490;
+  --text-primary:   #f3f5f8;
+  --text-secondary: #9ca3af;
+  --text-dim:       #6b7280;
+  --good:           #22c55e;
+  --bad:            #ef4444;
+  --warn:           #f59e0b;
+  --radius:         1rem;      /* 카드 */
+  --radius-sm:      0.75rem;   /* 버튼·입력창 */
+  --radius-xs:      0.625rem;
+  --shadow:         0 12px 30px -12px rgba(0, 0, 0, 0.65);
+  --font:           'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+  --font-tag:       'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', sans-serif;
+  --font-num:       'Orbitron', system-ui, sans-serif;
+  --blur:           blur(12px);
+}
