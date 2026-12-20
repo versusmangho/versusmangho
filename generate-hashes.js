@@ -31,69 +31,12 @@ const path = require('path');
 const { createCanvas, loadImage } = require('canvas');
 const ImgHash = require('./lib/imghash.js');
 ImgHash.setCanvasFactory(createCanvas);
-const { getColorGridFromCanvas, aHashFromCanvas, dHashFromCanvas, pHashFromCanvas } = ImgHash;
+const { getColorGridFromCanvas, aHashFromCanvas, dHashFromCanvas, pHashFromCanvas,
+        binarizeButton, binarizeDifficulty } = ImgHash;
 
-// --- DJMAX 층수 측정기 해시 로직 (코어 해시는 lib/imghash.js 단일 소스 사용) ---
-
-function binarizeButton(canvas) {
-    const ctx = canvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i+1], b = data[i+2];
-        const isWhite = r >= 240 && g >= 240 && b >= 240;
-        const v = isWhite ? 255 : 0;
-        data[i] = data[i+1] = data[i+2] = v;
-        data[i+3] = 255;
-    }
-    const newCanvas = createCanvas(canvas.width, canvas.height);
-    newCanvas.getContext('2d').putImageData(imageData, 0, 0);
-    return newCanvas;
-}
-
-function binarizeDifficulty(canvas) {
-    const ctx = canvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i+1], b = data[i+2];
-        const isBlack = r <= 64 && g <= 64 && b <= 64;
-        const v = isBlack ? 255 : 0; // 검은색을 전경(흰색)으로 추출
-        data[i] = data[i+1] = data[i+2] = v;
-        data[i+3] = 255;
-    }
-    const newCanvas = createCanvas(canvas.width, canvas.height);
-    newCanvas.getContext('2d').putImageData(imageData, 0, 0);
-    return newCanvas;
-}
-
-// 자켓 시그니처: 라운드/결과 화면에서 BPM 글자(위)와 버튼/난이도 바(아래)가 덮지 않는 영역을
-// 12x8 칸으로 나눠 칸별 평균 RGB를 담은 288바이트(base64). floor.html의 jacketSig()와 같은 계산이어야 한다.
-const SIG_W = 12, SIG_H = 8, SIG_X0 = 0.06, SIG_X1 = 0.94, SIG_Y0 = 0.2, SIG_Y1 = 0.78;
+// 자켓 시그니처는 lib/imghash.js의 jacketSigFromCanvas(12x8 평균 RGB, 288바이트)를 그대로 base64로 직렬화한다.
 function jacketSigFromCanvas(canvas) {
-    const w = canvas.width, h = canvas.height;
-    const sx = w * SIG_X0, sy = h * SIG_Y0, sw = w * (SIG_X1 - SIG_X0), sh = h * (SIG_Y1 - SIG_Y0);
-    const cw = Math.max(1, Math.round(sw)), ch = Math.max(1, Math.round(sh));
-    const c = createCanvas(cw, ch);
-    c.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, cw, ch);
-    const d = c.getContext('2d').getImageData(0, 0, cw, ch).data;
-    const out = Buffer.alloc(SIG_W * SIG_H * 3);
-    for (let cy = 0; cy < SIG_H; cy++) {
-        for (let cx = 0; cx < SIG_W; cx++) {
-            const xa = Math.floor(cx * cw / SIG_W), xb = Math.max(xa + 1, Math.floor((cx + 1) * cw / SIG_W));
-            const ya = Math.floor(cy * ch / SIG_H), yb = Math.max(ya + 1, Math.floor((cy + 1) * ch / SIG_H));
-            let r = 0, g = 0, b = 0, n = 0;
-            for (let y = ya; y < yb; y++) {
-                for (let x = xa; x < xb; x++) {
-                    const i = (y * cw + x) * 4;
-                    r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-                }
-            }
-            const o = (cy * SIG_W + cx) * 3;
-            out[o] = Math.round(r / n); out[o + 1] = Math.round(g / n); out[o + 2] = Math.round(b / n);
-        }
-    }
-    return out.toString('base64');
+    return Buffer.from(ImgHash.jacketSigFromCanvas(canvas)).toString('base64');
 }
 
 
@@ -515,7 +458,11 @@ async function main() {
     await runCli(args);
 }
 
-main().catch(err => {
-    console.error('\n오류가 발생했습니다:', err.message || err);
-    process.exitCode = 1;
-});
+if (require.main === module) {
+    main().catch(err => {
+        console.error('\n오류가 발생했습니다:', err.message || err);
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { classifyName, hashImage, mergeParts, jacketSigFromCanvas };

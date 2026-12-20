@@ -40,6 +40,9 @@
 !/match/
 /match/*
 !/match/*.js
+!/playground/
+/playground/*
+!/playground/*.js
 /floor/*
 !/floor/*.js
 /scan/*

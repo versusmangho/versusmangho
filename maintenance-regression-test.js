@@ -50,17 +50,17 @@ async function test(name, run) {
         assert.equal(panels[0].hidden, true); assert.equal(panels[1].hidden, false);
     });
     await test('기존 846곡 해시 적재와 잘못된 해시의 원자적 거절', () => {
-        const ctx = context({ atob, Uint8Array, SIG_W: 12, SIG_H: 8, sigTable: [],
-            thumbRefs: [], buttonRefs: {}, diffRefs: {}, window: {} });
-        vm.runInContext(fn('floor/match-screen.js', 'loadSigTable') + fn('floor/song-db.js', 'applyHashData'), ctx);
-        const data = JSON.parse(read('hashes.json')); ctx.applyHashData(data);
-        assert.equal(ctx.thumbRefs.length, data.thumbnails.length);
-        const oldSig = ctx.sigTable, oldButton = ctx.buttonRefs['4B'], oldThumb = ctx.thumbRefs[0];
+        const ctx = context({ atob, Uint8Array });
+        vm.runInContext(read('lib/imghash.js') + read('lib/song-db.js'), ctx);
+        const DB = ctx.VMH.SongDB;
+        const data = JSON.parse(read('hashes.json')); DB.applyHashData(data);
+        assert.equal(DB.thumbRefs.length, data.thumbnails.length);
+        const oldSig = DB.sigTable, oldButton = DB.buttonRefs['4B'], oldThumb = DB.thumbRefs[0];
         const broken = JSON.parse(JSON.stringify(data)); broken.thumbnails[0].sig = 'AA==';
-        assert.throws(() => ctx.applyHashData(broken));
-        broken.thumbnails[0].ah = [0]; assert.throws(() => ctx.applyHashData(broken));
-        assert.equal(ctx.sigTable, oldSig); assert.equal(ctx.buttonRefs['4B'], oldButton);
-        assert.equal(ctx.thumbRefs[0], oldThumb);
+        assert.throws(() => DB.applyHashData(broken));
+        broken.thumbnails[0].ah = [0]; assert.throws(() => DB.applyHashData(broken));
+        assert.equal(DB.sigTable, oldSig); assert.equal(DB.buttonRefs['4B'], oldButton);
+        assert.equal(DB.thumbRefs[0], oldThumb);
     });
     await test('문자열 전적 복원·이전 로그 호환·손상된 room의 적용 방지', () => {
         let saved = { room: { round: '4', players: [{ nickname: 'A', matchCount: '2', waitSum: '3' }],
@@ -192,6 +192,30 @@ async function test(name, run) {
         Store.resetRoom();
         assert.equal(Store.room.players.length, 0);
         assert.equal(events.join(','), 'undo,reset');
+    });
+    await test('놀이터 크롭·해밍 퍼센트·SC 태그 퀴즈 출제 풀/복수정답 방지', () => {
+        const ctx = context({ atob, Uint8Array });
+        vm.runInContext(read('lib/util.js') + read('lib/imghash.js') + read('lib/song-db.js')
+            + read('playground/jacket-match.js') + read('playground/tag-quiz.js') + read('playground/app.js'), ctx);
+        const PG = ctx.VMH.Playground;
+        const r = PG.computeSquareCropRect(1920, 1080, 2, 0.5, -0.5);
+        assert.equal(r.side, 540);
+        assert.equal(PG.hammingToPercent(0), 100);
+        assert.equal(PG.hammingToPercent(256), 50);
+        const songDb = {};
+        const tagDb = {};
+        for (let i = 1; i <= 6; i++) {
+            songDb[i] = {
+                title: i, name: 'Song ' + i,
+                patterns: { '4B': { SC: { level: 10 + (i % 3), floorName: '10', tags: [{ tagGroup: 'random', tagCode: 'half' }], standard: i === 1 } } }
+            };
+            tagDb[String(i)] = { pattern_tags: { '4B': [{ diff: 'SC', name: 'tagA' + i }, { diff: 'SC', name: 'tagB' + i }] } };
+        }
+        const pool = PG.buildTagQuizPool(['4B'], songDb, tagDb, 3);
+        assert.equal(pool.eligible.length, 6);
+        const q = PG.buildQuizQuestion(pool.eligible[0], pool.allSc, () => 0.1);
+        assert.equal(q.choices.length, 5);
+        assert(q.choices.some(c => c.key === q.answer.key));
     });
     console.log((count - failures) + '/' + count + ' maintenance regression checks passed');
     if (failures) process.exitCode = 1;
