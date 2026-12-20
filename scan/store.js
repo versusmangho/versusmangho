@@ -61,15 +61,15 @@
     ];
 
     function storageGet(key) {
-        if (Storage) return Storage.get(key, null);
+        if (Storage) return Storage.getItem(key);
         try { return global.localStorage.getItem(key); } catch { return null; }
     }
     function storageSet(key, val) {
-        if (Storage) { Storage.set(key, val); return; }
+        if (Storage) { Storage.setItem(key, val); return; }
         try { global.localStorage.setItem(key, val); } catch { /* 이번 세션에만 */ }
     }
     function storageRemove(key) {
-        if (Storage) { Storage.remove(key); return; }
+        if (Storage) { Storage.removeItem(key); return; }
         try { global.localStorage.removeItem(key); } catch { /* 이번 세션에만 */ }
     }
 

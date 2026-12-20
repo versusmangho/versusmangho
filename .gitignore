@@ -15,6 +15,9 @@
 !/maintenance-regression-test.js
 !/hash-tool.html
 !/helper.py
+!/helper_win.py
+!/helper_tray.py
+!/helper_server.py
 !/start.bat
 !/build-helper.bat
 !/helper.ico

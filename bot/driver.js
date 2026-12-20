@@ -77,7 +77,7 @@
     // ── 설정 영속화 ─────────────────
     function loadOpts() {
         try {
-            const raw = Storage ? Storage.get(OPT_KEY, null) : global.localStorage.getItem(OPT_KEY);
+            const raw = Storage ? Storage.getItem(OPT_KEY) : global.localStorage.getItem(OPT_KEY);
             if (raw) Object.assign(opts, JSON.parse(raw));
             for (const k of ['handoff', 'ready', 'ask', 'restart', 'focus']) delete opts[k];
             if (typeof opts.textP2 === 'string' && opts.textP2.includes('{봇}')) opts.textP2 = opts.textP2.replace(/\{봇\}/g, '2');
@@ -86,7 +86,7 @@
     }
     function saveOpts() {
         try {
-            if (Storage) Storage.set(OPT_KEY, JSON.stringify(opts));
+            if (Storage) Storage.setItem(OPT_KEY, JSON.stringify(opts));
             else global.localStorage.setItem(OPT_KEY, JSON.stringify(opts));
         } catch { /* 무시 */ }
     }

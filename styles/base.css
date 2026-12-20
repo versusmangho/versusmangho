@@ -89,7 +89,7 @@ header #round-info {
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .tab-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.tab-btn.active { background: var(--accent-blue); color: #fff; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.35); }
+.tab-btn.active, .tab-btn.active:hover:not(:disabled) { background: var(--accent-blue); color: #fff; box-shadow: 0 4px 12px rgba(6, 182, 212, 0.35); }
 
 .capture-controls { display: flex; align-items: center; gap: 8px; }
 .capture-indicator { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
@@ -182,7 +182,7 @@ button, .btn-link {
   text-decoration: none;
   transition: background .2s, border-color .2s, color .2s, opacity .2s;
 }
-button:hover:not(:disabled), .btn-link:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
+button:hover:not(:disabled):not(.active), .btn-link:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--border-strong); }
 button:disabled { opacity: 0.42; cursor: not-allowed; }
 button:focus-visible, summary:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
 .primary { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
