@@ -79,8 +79,7 @@
     const HELPER_PROBE_MS = 10000; // 도우미를 못 찾았으면 이만큼마다 다시 찾아본다
     const CMD_COOLDOWN_MS = 4000;  // 일반 채팅 명령어 응답 쿨타임
     const CMD_READY_COOLDOWN_MS = 2000; // !레디 복구 명령어 쿨타임
-    const CHAT_SIG_SAME = 10;      // 128-bit 채팅 줄 지문 해밍 거리 — 이 안이면 같은 줄로 본다
-    const CHAT_SEEN_MAX = 24;
+    const CHAT_SIG_SAME = 12;      // 128-bit 채팅 줄 지문 해밍 거리 (cmd·arg까지 같을 때만 같은 줄로 본다)
     const PICK_TIERS = ['다이아4', '다이아2', '다이아1', '마스터', '그마'];
     const PICK_BUTTONS = ['4B', '5B', '6B', '8B'];
 
@@ -92,7 +91,7 @@
                     askPending: false, askTries: 0, askRetryAt: 0,
                     focusLost: false, retryAt: 0, settleSince: 0,
                     problemPending: false, problemRetryAt: 0, problemSentAt: 0,
-                    chatSeeded: false, chatSeen: [], vsChatSeeded: false, vsChatSeen: [], cmdAt: 0,
+                    chatSeeded: false, chatPrev: [], vsChatSeeded: false, vsChatPrev: [], cmdAt: 0,
                     lastSeats: null, lastYouRow: -1, lastTier: null };
 
     /* ── 설정 ───────────────── */
@@ -124,8 +123,8 @@
         state.disbandStreak = 0;
         state.restartPending = false; state.restartSubmitted = false; state.restartLabel = '';
         state.problemPending = false;
-        state.chatSeeded = false; state.chatSeen = [];
-        state.vsChatSeeded = false; state.vsChatSeen = [];
+        state.chatSeeded = false; state.chatPrev = [];
+        state.vsChatSeeded = false; state.vsChatPrev = [];
     }
     function assertWork() {
         if (!opts.on || !Hub.receiving('room') || (activeVersion !== null && activeVersion !== workVersion)) {
@@ -569,30 +568,40 @@
         return null;
     }
 
-    function seenChatSig(list, sig) {
-        return list.some(s => Room.chatSigDist(s, sig) <= CHAT_SIG_SAME);
+    function sameChatLine(a, b) {
+        return !!a && !!b && a.cmd === b.cmd && a.arg === b.arg && Room.chatSigDist(a.sig, b.sig) <= CHAT_SIG_SAME;
     }
 
-    function rememberChatSig(list, sig) {
-        if (seenChatSig(list, sig)) return;
-        list.push(sig);
-        if (list.length > CHAT_SEEN_MAX) list.splice(0, list.length - CHAT_SEEN_MAX);
+    /* 직전 프레임의 채팅 줄 목록(prev)과 지금 줄 목록(cur)을 비교해, 맨 아래에 새로 추가된 줄들만 돌려준다.
+       채팅창이 덜 찼을 때(줄이 늘어남)와 꽉 차서 위로 밀릴 때(스크롤) 모두 접미사-접두사 일치로 정확히 잡는다 */
+    function diffNewChatLines(prev, cur) {
+        if (!cur.length) return [];
+        if (!prev.length) return cur;
+        const maxOv = Math.min(prev.length, cur.length);
+        for (let ov = maxOv; ov >= 1; ov--) {
+            let match = true;
+            for (let i = 0; i < ov; i++) {
+                if (!sameChatLine(prev[prev.length - ov + i], cur[i])) { match = false; break; }
+            }
+            if (match) return cur.slice(ov);
+        }
+        return cur;
     }
 
-    /* 로비 채팅창 마지막 몇 줄을 보고 새로 올라온 명령어 하나에 답한다.
-       봇을 켠 직후·로비 복귀 직후에는 이미 남아 있는 옛 명령어에 답하지 않고 지문만 등록한다 */
+    /* 로비 채팅창 마지막 6줄을 보고 새로 올라온 명령어 하나에 답한다.
+       봇을 켠 직후·로비 복귀 직후에는 이미 남아 있는 옛 명령어에 답하지 않고 기준선만 저장한다 */
     function watchChat(frm, W, H, marks, back) {
         if (!opts.cmd || !Room.readLobbyChat) return false;
-        const chat = Room.readLobbyChat(frm, W, H, { tail: 4 });
+        const chat = Room.readLobbyChat(frm, W, H, { tail: 6 });
         if (!state.chatSeeded || back) {
-            for (const line of chat.lines) rememberChatSig(state.chatSeen, line.sig);
+            state.chatPrev = chat.lines;
             state.chatSeeded = true;
             return false;
         }
+        const added = diffNewChatLines(state.chatPrev, chat.lines);
+        state.chatPrev = chat.lines;
         let latest = null;
-        for (const line of chat.lines) {
-            if (seenChatSig(state.chatSeen, line.sig)) continue;
-            rememberChatSig(state.chatSeen, line.sig);
+        for (const line of added) {
             if (line.cmd) latest = line;
         }
         if (!latest || !ready()) return false;
@@ -631,16 +640,16 @@
     /* 대결(관전) 화면 채팅창 — 직전 로비의 자리·티어 캐시를 써서 같은 명령어에 VERSUS_CHAT으로 답한다 */
     function watchVersusChat(frm, W, H) {
         if (!opts.cmd || !Room.readVersusChat) return false;
-        const chat = Room.readVersusChat(frm, W, H, { tail: 4 });
+        const chat = Room.readVersusChat(frm, W, H, { tail: 6 });
         if (!state.vsChatSeeded) {
-            for (const line of chat.lines) rememberChatSig(state.vsChatSeen, line.sig);
+            state.vsChatPrev = chat.lines;
             state.vsChatSeeded = true;
             return false;
         }
+        const added = diffNewChatLines(state.vsChatPrev, chat.lines);
+        state.vsChatPrev = chat.lines;
         let latest = null;
-        for (const line of chat.lines) {
-            if (seenChatSig(state.vsChatSeen, line.sig)) continue;
-            rememberChatSig(state.vsChatSeen, line.sig);
+        for (const line of added) {
             if (line.cmd) latest = line;
         }
         if (!latest || !ready()) return false;
@@ -910,7 +919,7 @@
     function onScreen(frm, W, H, kind) {
         if (kind === 'round') {   // 새 라운드가 시작됐다 — 곡 안내를 한 번 더 할 차례
             state.vsStreak = 0; state.songDone = false;
-            state.vsChatSeeded = false; state.vsChatSeen = [];
+            state.vsChatSeeded = false; state.vsChatPrev = [];
             return;
         }
         if (kind === 'result') { state.vsStreak = 0; return; }
@@ -1189,7 +1198,7 @@
     window.VMH.AutoHost = { opts, state, render, onLobby, onScreen, busy: () => state.busy,
                             _cycle: cycle, _askHost: askHost, _tellSong: tellSong,
                             _recreate: recreate, _roomText: roomText, _songText: songText, _chatText: chatText, _settledYouRow: settledYouRow,
-                            _watchChat: watchChat, _watchVersusChat: watchVersusChat, _cmdReply: buildCmdReply };
+                            _watchChat: watchChat, _watchVersusChat: watchVersusChat, _cmdReply: buildCmdReply, _diffNewChatLines: diffNewChatLines };
     // 붙인 뒤에 bind — bind가 부르는 refreshUI(봇 보류 맞추기)가 VMH.AutoHost를 본다
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
     else bind();
