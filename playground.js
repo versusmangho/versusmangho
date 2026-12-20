@@ -130,7 +130,9 @@
                 if (refSig) sDist = global.sigDist(sig, refSig.sig);
             }
             const comboScore = hamTotal + cDist * 2.0 + (sDist !== null ? sDist * 1.5 : 0);
-            return { id: ref.id, hamA, hamD, hamTotal, hamPct, cDist, colorPct, sDist, comboScore };
+            const maxScore = TOTAL_HAMMING_BITS + 510 + (sDist !== null ? 382.5 : 0);
+            const simPct = clamp((1 - comboScore / maxScore) * 100, 0, 100);
+            return { id: ref.id, hamA, hamD, hamTotal, hamPct, cDist, colorPct, sDist, comboScore, simPct };
         });
 
         list.sort((a, b) => sortMode === 'hamming'
@@ -283,7 +285,7 @@
         sheet.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
                 <div style="font-size:16px;font-weight:800;color:${accent};">버망호 놀이터 · 닮은 자켓 찾기</div>
-                <div style="font-size:12px;color:${textSub};">${escapeText(sortMode === 'hamming' ? '해밍거리순' : '종합 유사도순')} · ${escapeText(dateStr)}</div>
+                <div style="font-size:12px;color:${textSub};">${escapeText(dateStr)}</div>
             </div>
             <div style="background:${cardBg};border:1px solid ${border};border-radius:16px;padding:20px;display:flex;gap:20px;align-items:center;">
                 <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
@@ -304,13 +306,12 @@
                     <div style="font-size:20px;font-weight:800;line-height:1.25;margin-bottom:4px;word-break:keep-all;">${escapeText(topInfo.name)}</div>
                     <div style="font-size:12px;color:${textSub};margin-bottom:10px;">${escapeText(topMeta)}</div>
                     <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px;">
-                        <span style="font-family:'Orbitron',monospace;font-size:32px;font-weight:900;color:${accent};">${top.hamPct.toFixed(1)}%</span>
-                        <span style="font-size:12px;color:${textSub};">해밍 일치도 (${TOTAL_HAMMING_BITS - top.hamTotal}/${TOTAL_HAMMING_BITS} bit)</span>
+                        <span style="font-family:'Orbitron',monospace;font-size:32px;font-weight:900;color:${accent};">${top.simPct.toFixed(1)}%</span>
+                        <span style="font-size:12px;color:${textSub};">유사도</span>
                     </div>
-                    <div style="height:10px;border-radius:999px;background:rgba(148,163,184,0.25);overflow:hidden;margin-bottom:10px;">
-                        <div style="height:100%;width:${top.hamPct.toFixed(1)}%;background:linear-gradient(90deg,#3b82f6,#06b6d4);"></div>
+                    <div style="height:10px;border-radius:999px;background:rgba(148,163,184,0.25);overflow:hidden;">
+                        <div style="height:100%;width:${top.simPct.toFixed(1)}%;background:linear-gradient(90deg,#3b82f6,#06b6d4);"></div>
                     </div>
-                    <div style="font-size:12px;color:${textSub};">해밍거리 <b style="color:${textMain};">${top.hamTotal}</b> (aHash ${top.hamA} · dHash ${top.hamD}) · 색감 <b style="color:${textMain};">${top.colorPct.toFixed(1)}%</b></div>
                 </div>
             </div>
             ${runners.length ? `
@@ -323,7 +324,7 @@
                             ${j ? `<img src="${j}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;flex-shrink:0;" />` : ''}
                             <div>
                                 <div style="font-size:10px;color:${textSub};font-weight:700;">#${i + 2}</div>
-                                <div style="font-family:'Orbitron',monospace;font-size:14px;font-weight:800;color:${accent};">${r.hamPct.toFixed(1)}%</div>
+                                <div style="font-family:'Orbitron',monospace;font-size:14px;font-weight:800;color:${accent};">${r.simPct.toFixed(1)}%</div>
                             </div>
                         </div>
                         <div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeText(ri.name)}</div>
@@ -522,18 +523,13 @@
                         <h3 class="pg-song-title">${escapeText(info.name)}</h3>
                         <p class="pg-song-meta">${escapeText(metaParts.join(' · '))}</p>
                         <div class="pg-score-row">
-                            <span class="pg-pct pg-mono">${top.hamPct.toFixed(1)}%</span>
-                            <span class="pg-pct-label">해밍 일치도 (${TOTAL_HAMMING_BITS - top.hamTotal} / ${TOTAL_HAMMING_BITS} bit)</span>
+                            <span class="pg-pct pg-mono">${top.simPct.toFixed(1)}%</span>
+                            <span class="pg-pct-label">유사도</span>
                         </div>
-                        <div class="pg-bar" role="progressbar" aria-valuenow="${top.hamPct.toFixed(1)}" aria-valuemin="0" aria-valuemax="100">
-                            <div class="pg-bar-fill" style="width:${top.hamPct.toFixed(1)}%"></div>
-                        </div>
-                        <div class="pg-metrics">
-                            <span class="pg-metric-chip">해밍거리 <b class="pg-mono">${top.hamTotal}</b> (aHash ${top.hamA} · dHash ${top.hamD})</span>
-                            <span class="pg-metric-chip">색감 유사도 <b class="pg-mono">${top.colorPct.toFixed(1)}%</b></span>
+                        <div class="pg-bar" role="progressbar" aria-valuenow="${top.simPct.toFixed(1)}" aria-valuemin="0" aria-valuemax="100">
+                            <div class="pg-bar-fill" style="width:${top.simPct.toFixed(1)}%"></div>
                         </div>
                         <div class="pg-hero-actions">
-                            <button type="button" class="primary pg-open-floor" data-song-id="${escapeText(top.id)}">층수 측정기에서 보기</button>
                             <button type="button" class="secondary pg-export-copy">📋 이미지 복사</button>
                             <button type="button" class="secondary pg-export-save">📷 이미지 저장</button>
                         </div>
@@ -551,16 +547,14 @@
                             <img class="pg-item-img" src="${escapeText(jacketUrl(r.id))}" alt="${escapeText(ri.name)}" loading="lazy" />
                             <div>
                                 <div class="pg-item-rank">#${idx + 2}</div>
-                                <div class="pg-item-pct pg-mono">${r.hamPct.toFixed(1)}%</div>
+                                <div class="pg-item-pct pg-mono">${r.simPct.toFixed(1)}%</div>
                             </div>
                         </div>
                         <div class="pg-item-name" title="${escapeText(ri.name)}">${escapeText(ri.name)}</div>
-                        <div class="pg-item-sub">해밍거리 ${r.hamTotal} · 색감 ${r.colorPct.toFixed(0)}%</div>
                     </button>
                 `;
             }).join('');
 
-            heroEl.querySelector('.pg-open-floor')?.addEventListener('click', () => openInFloor(top.id));
             heroEl.querySelector('.pg-export-copy')?.addEventListener('click', () => handleExport('copy'));
             heroEl.querySelector('.pg-export-save')?.addEventListener('click', () => handleExport('download'));
             rankingEl.querySelectorAll('.pg-item').forEach(btn => {

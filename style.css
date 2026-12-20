@@ -1548,7 +1548,7 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 .pg-ranking { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
 .pg-item {
   border-radius: 14px; border: 1px solid var(--border-color); background: var(--bg-sunken);
-  padding: 10px; display: flex; flex-direction: column; gap: 8px; cursor: pointer;
+  height: auto; min-height: 102px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer;
   transition: transform .12s, border-color .15s, background .15s; text-align: left;
 }
 .pg-item:hover { transform: translateY(-2px); border-color: var(--accent-blue); }
