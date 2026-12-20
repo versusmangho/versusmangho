@@ -370,7 +370,6 @@
         sheet.innerHTML =
             '<div class="scan-exp-head">' +
                 '<div>' +
-                    '<div class="scan-exp-kicker">DJMAX RESPECT V · 성과 통계</div>' +
                     '<div class="scan-exp-dj">' + esc(ctx.dj || 'DJ') + '</div>' +
                 '</div>' +
                 '<div class="scan-exp-meta">' +
@@ -380,11 +379,7 @@
                     '</div>' +
                 '</div>' +
             '</div>' +
-            '<div class="scan-stats-body">' + bodyHtml + '</div>' +
-            '<div class="scan-exp-foot">' +
-                '<span>' + (filterText ? '필터: ' + esc(filterText) : '전체 갱신 기록') + '</span>' +
-                '<span>버망호 도우미</span>' +
-            '</div>';
+            '<div class="scan-stats-body">' + bodyHtml + '</div>';
         return sheet;
     }
 

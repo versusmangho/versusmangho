@@ -1504,7 +1504,6 @@
         sheet.innerHTML =
             '<div class="scan-exp-head">' +
                 '<div>' +
-                    '<div class="scan-exp-kicker">DJMAX RESPECT V · 성과 목록</div>' +
                     '<div class="scan-exp-dj">' + esc(state.serverDj || opts.dj || 'DJ') + '</div>' +
                 '</div>' +
                 '<div class="scan-exp-meta">' +
@@ -1518,11 +1517,7 @@
                     (colOld ? '<th>이전</th>' : '') + '<th>기록</th>' + (colDelta ? '<th>갱신폭</th>' : '') +
                     (colRating ? '<th>티어포인트</th>' : '') + (colDj ? '<th>DJ파워</th>' : '') + '</tr></thead>' +
                 '<tbody>' + rowsHtml + '</tbody>' +
-            '</table>' +
-            '<div class="scan-exp-foot">' +
-                '<span>' + (filterText ? '필터: ' + esc(filterText) + ' · ' : '') + '정렬: ' + esc(sortLabel) + '</span>' +
-                '<span>버망호 도우미</span>' +
-            '</div>';
+            '</table>';
         return sheet;
     }
 

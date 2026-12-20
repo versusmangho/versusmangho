@@ -290,14 +290,9 @@
             ...runners.map(r => fetchCorsJacketDataUrl(r.id))
         ]);
 
-        const dateStr = global.VMH?.ScanExport?.dateText ? global.VMH.ScanExport.dateText() : '';
         const sheet = document.createElement('div');
         sheet.style.cssText = `position:fixed;left:-99999px;top:0;width:680px;padding:24px;box-sizing:border-box;background:${bg};color:${textMain};font-family:'Pretendard','Noto Sans KR',sans-serif;`;
         sheet.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <div style="font-size:16px;font-weight:800;color:${accent};">버망호 놀이터 · 닮은 자켓 찾기</div>
-                <div style="font-size:12px;color:${textSub};">${escapeText(dateStr)}</div>
-            </div>
             <div style="background:${cardBg};border:1px solid ${border};border-radius:16px;padding:20px;display:flex;gap:20px;align-items:center;">
                 <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
                     <div style="text-align:center;">
@@ -370,10 +365,6 @@
         const sheet = document.createElement('div');
         sheet.style.cssText = `position:fixed;left:-99999px;top:0;width:680px;padding:24px;box-sizing:border-box;background:${bg};color:${textMain};font-family:'Pretendard','Noto Sans KR',sans-serif;`;
         sheet.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                <div style="font-size:16px;font-weight:800;color:${accent};">버망호 놀이터 · SC 태그 채보 맞추기</div>
-                <div style="font-size:12px;color:${textSub};">${escapeText(buttons.join('·'))} SC · ${escapeText(dateStr)}</div>
-            </div>
             <div style="background:${cardBg};border:1px solid ${border};border-radius:16px;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
                 <div>
                     <div style="font-size:12px;color:${textSub};font-weight:700;">최종 성적</div>

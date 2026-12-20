@@ -647,8 +647,7 @@
                 <p class="text-xs text-slate-400 font-bold mb-2">자주 쓴 태그 <span class="font-normal text-slate-500">— 클릭해서 추가</span></p>
                 <div id="memoSuggestList" class="flex flex-wrap gap-1.5"></div>
             </div>
-            <div class="flex items-center justify-between gap-3 mt-6 pt-4 border-t border-slate-700/60">
-                <p class="text-[11px] text-slate-500">메모는 이 브라우저에만 저장되며 Copy에는 포함되지 않습니다.</p>
+            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-700/60">
                 <div class="flex gap-1.5 flex-none">
                     <button type="button" class="memo-foot-btn" onclick="exportPatternMemos()">내보내기</button>
                     <label class="memo-foot-btn">
@@ -858,11 +857,9 @@
             <div class="pg-drop-empty" id="pg-drop-empty">
               <div class="pg-drop-icon">🖼️</div>
               <p class="pg-drop-title">이미지를 올리거나 끌어다 놓으세요</p>
-              <p class="pg-drop-sub">클릭 · 드래그 앤 드롭 · <b>Ctrl+V</b> 붙여넣기</p>
             </div>
             <div class="pg-crop-wrap" id="pg-crop-wrap" hidden>
               <canvas id="pg-crop-canvas" width="240" height="240"></canvas>
-              <span class="pg-crop-hint">드래그로 위치 이동 · 휠로 확대</span>
             </div>
           </div>
 
@@ -1037,8 +1034,6 @@
       <span class="weight-num-wrap"><input type="number" id="scan-hold-input" class="weight-num" min="10" max="500" step="5" /> ms</span>
     </div>
   </section>
-
-  <p class="guide-text options-foot">모든 옵션은 브라우저에 자동 저장됩니다.</p>
 </main>
 </div>
 <!-- ── 도움말 탭 ─────────────────
@@ -1050,7 +1045,6 @@
       <h2>도움말</h2>
       <a class="btn-link primary" id="help-report-btn" href="https://forms.gle/mzBCYSYAVo1Q6Gv19" target="_blank" rel="noopener noreferrer">오류 제보</a>
     </div>
-    <p class="guide-text">버망호 도우미의 모든 설명이 여기 모여 있습니다. 보고 싶은 곳을 누르세요.</p>
     <div class="help-index">
       <button data-help-go="help-tabs">탭 구성</button>
       <button data-help-go="help-match">플레이어 &amp; 매칭</button>
@@ -1258,13 +1252,13 @@
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="scan/reader.js?v=20261206-audit"></script>
 <script src="scan/export.js?v=20261206-audit"></script>
-<script src="scan/stats.js?v=20261206-audit"></script>
-<script src="scan/app.js?v=20261220-kpi"></script>
+<script src="scan/stats.js?v=20261220-clean"></script>
+<script src="scan/app.js?v=20261220-clean"></script>
 
 <!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · scan/app.js(도우미 호출) 다음이어야 한다 -->
 <script src="auto-host.js?v=20261220-cmd"></script>
 
 <!-- 놀이터 — lib/imghash.js와 floor/* (thumbRefs, songDatabase, selectSongFromSearch) 다음이어야 한다 -->
-<script src="playground.js?v=20261220-pg5"></script>
+<script src="playground.js?v=20261220-clean"></script>
 </body>
 </html>
