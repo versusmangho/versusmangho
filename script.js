@@ -857,11 +857,8 @@ function refreshUI(opts = {}) {
         const ongoingHold = (hold && p.holdStart !== null) ? Math.max(0, room.round - p.holdStart) : 0;
         const heldTotal = (p.heldRounds || 0) + ongoingHold;
 
-        // 자동 방장 봇이 켜져 있으면 보류 대신 '봇 지정'을 단다. 봇은 한 명뿐이라, 방에 봇이 있으면 남의 줄에는 아무것도 안 단다
         const isBot = autoHostOn() && p.nickname === room.botId;   // 기능이 꺼져 있으면 봇도 그냥 한 사람이다
-        const holdBtn = !autoHostOn() ? `<button class="small-hold">${hold?"복귀":"보류"}</button>`
-            : isBot ? '<button class="small-bot">봇 해제</button>'
-            : !botInRoom() ? '<button class="small-bot">봇 지정</button>' : '';
+        const holdBtn = isBot ? '' : `<button class="small-hold">${hold?"복귀":"보류"}</button>`;
 
         tr.innerHTML = `
             <td class="queue-rank">${ranks.has(p.nickname) ? `<span${ranks.get(p.nickname) <= 2 ? ' class="queue-rank-next"' : ''}>${ranks.get(p.nickname)}</span>` : '<span class="muted">—</span>'}</td>
@@ -900,10 +897,17 @@ function setHold(p, on) {
     if (p.holdStart !== null) { const d = room.round - p.holdStart; if (d > 0) { p.lastPlay += d; p.heldRounds = (p.heldRounds || 0) + d; } p.holdStart = null; }
 }
 
-/* 자동 방장 봇(auto-host.js)이 켜져 있으면 표의 보류 버튼 자리에 '봇 지정'이 뜬다 */
+/* 자동 방장 봇(auto-host.js)이 켜져 있는지 여부 */
 const autoHostOn = () => !!(window.VMH.AutoHost && window.VMH.AutoHost.opts.on);
-// 지정된 봇이 지금 방에 있는가 — 있으면 다른 사람은 봇으로 지정할 수 없다
 const botInRoom = () => !!room.botId && room.players.some(p => p.nickname === room.botId);
+
+function setBotId(nick) {
+    const next = (nick && nick !== room.botId) ? nick : null;
+    if (next === room.botId) return;
+    pushUndo();
+    room.botId = next;
+    refreshUI();
+}
 
 /* 봇의 보류를 기능 켜짐/꺼짐에 맞춘다 — 켜져 있으면 봇은 늘 보류, 꺼지면 봇 지정으로 건 보류만 푼다
    (꺼져 있을 때 손으로 건 보류는 그대로 둔다). 봇 지정(room.botId)은 남겨 두므로 다시 켜면 그대로 봇이다.

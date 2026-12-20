@@ -1694,6 +1694,30 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 .pg-quiz-hist-mark { font-weight: 900; width: 20px; text-align: center; flex-shrink: 0; }
 .pg-quiz-hist-mark.ok { color: #22c55e; }
 .pg-quiz-hist-mark.no { color: #f87171; }
+
+/* ── 방장 봇 탭 — 봇 계정 선택 리스트 ── */
+.bot-picker {
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+.bot-picker-title {
+  font-size: 12px; font-weight: 700; color: var(--text-secondary);
+  margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.bot-picker-sub { font-size: 11px; font-weight: 500; color: var(--text-dim); }
+.bot-picker-empty { font-size: 12px; color: var(--text-dim); margin: 0; }
+.bot-picker-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.bot-picker-item {
+  height: auto; min-height: 42px; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: var(--bg-sunken);
+  color: var(--text-primary); display: inline-flex; align-items: center; gap: 8px;
+  cursor: pointer; transition: border-color .15s, background .15s, transform .1s;
+}
+.bot-picker-item:hover { border-color: var(--accent-blue); transform: translateY(-1px); }
+.bot-picker-item.is-selected {
+  border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.14);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
 .pg-quiz-hist-main { flex: 1; min-width: 0; }
 .pg-quiz-hist-title { font-weight: 700; color: var(--text-primary); }
 .pg-quiz-hist-tags { color: var(--text-secondary); margin-top: 2px; font-size: 11px; }

@@ -1037,9 +1037,10 @@
         const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s));
         let botHtml = '';
         if (botNick) {
-            botHtml = '지정됨: <b>' + esc(botNick) + '</b> <button type="button" class="secondary scan-inline-btn" data-act="goto-match">매칭 표 보기</button>';
+            const label = typeof plateHtml === 'function' ? plateHtml(botNick, 'plate-thumb-sm') : '<b>' + esc(botNick) + '</b>';
+            botHtml = '지정됨: ' + label + ' <button type="button" class="secondary scan-inline-btn" data-act="clear-bot">봇 해제</button>';
         } else {
-            botHtml = '매칭 표에서 봇으로 쓸 계정에 <b>봇 지정</b>을 누르세요 <button type="button" class="secondary scan-inline-btn" data-act="goto-match">매칭 표로 이동</button>';
+            botHtml = '아래 목록에서 봇으로 쓸 계정을 선택하세요';
         }
 
         window.VMH.UI.renderCheckList(el, [
@@ -1049,8 +1050,33 @@
         ]);
     }
 
+    function renderBotPicker() {
+        const el = $('auto-host-bot-picker');
+        if (!el) return;
+        const players = (typeof room !== 'undefined' && Array.isArray(room.players)) ? room.players : [];
+        const botNick = (typeof room !== 'undefined' && room.botId) ? room.botId : null;
+        const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s));
+        if (!players.length) {
+            el.innerHTML = '<div class="bot-picker-title">봇 계정 선택</div>'
+                + '<p class="bot-picker-empty">현재 방에 인식된 플레이어가 없습니다. 게임 화면을 연결하거나 플레이어를 추가하면 목록이 표시됩니다.</p>';
+            return;
+        }
+        el.innerHTML = '<div class="bot-picker-title">봇 계정 선택 <span class="bot-picker-sub">클릭해서 지정 · 다시 클릭하면 해제</span></div>'
+            + '<div class="bot-picker-list">'
+            + players.map(p => {
+                const isBot = p.nickname === botNick;
+                const label = typeof plateHtml === 'function' ? plateHtml(p.nickname, 'plate-thumb-sm') : '<span>' + esc(p.nickname) + '</span>';
+                return '<button type="button" class="bot-picker-item' + (isBot ? ' is-selected' : '') + '" data-bot-nick="' + esc(p.nickname) + '">'
+                    + label
+                    + (isBot ? '<span class="tag tag-bot">봇</span>' : '')
+                    + '</button>';
+            }).join('')
+            + '</div>';
+    }
+
     function render() {
         renderChecks();
+        renderBotPicker();
         const el = $('auto-host-note');
         if (!el) return;
         if (!opts.on) {
@@ -1124,12 +1150,20 @@
                 const act = e.target.dataset.act;
                 if (act === 'screen-connect') {
                     Hub.toggle();
-                } else if (act === 'goto-match') {
-                    if (window.VMH && window.VMH.Tabs) window.VMH.Tabs.show('match');
+                } else if (act === 'clear-bot') {
+                    if (typeof setBotId === 'function') setBotId(null);
                 } else {
                     const S = Scan();
                     if (S && S.onHelperClick) S.onHelperClick(e);
                 }
+            });
+        }
+        const picker = $('auto-host-bot-picker');
+        if (picker) {
+            picker.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-bot-nick]');
+                if (!btn || typeof setBotId !== 'function') return;
+                setBotId(btn.dataset.botNick);
             });
         }
         const S = Scan();
