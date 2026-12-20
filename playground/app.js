@@ -11,7 +11,7 @@
     let activeMode = 'jacket';
 
     function isLightTheme() {
-        return global.VMH.Theme ? global.VMH.Theme.current() === 'light'
+        return global.VMH.Theme ? global.VMH.Theme.current === 'light'
             : (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light');
     }
 

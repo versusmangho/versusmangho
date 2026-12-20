@@ -7,11 +7,8 @@
 !/style.css
 
 # 스크립트
-!/script.js
 !/tier-chart.js
 !/auto-room.js
-!/auto-host.js
-!/playground.js
 !/generate-hashes.js
 !/maintenance-regression-test.js
 !/hash-tool.html
@@ -43,6 +40,9 @@
 !/playground/
 /playground/*
 !/playground/*.js
+!/bot/
+/bot/*
+!/bot/*.js
 /floor/*
 !/floor/*.js
 /scan/*

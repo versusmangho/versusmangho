@@ -388,7 +388,7 @@
             onMsg('통계 이미지로 만들 기록을 하나 이상 선택하세요.', 'warn');
             return;
         }
-        const isLight = global.VMH.Theme ? global.VMH.Theme.current() === 'light' : document.documentElement.dataset.theme === 'light';
+        const isLight = global.VMH.Theme ? global.VMH.Theme.current === 'light' : document.documentElement.dataset.theme === 'light';
         const sheet = buildExportSheet(rows, sections, ctx, isLight);
         if (!sheet) {
             onMsg('표시할 통계 구역을 하나 이상 켜 주세요.', 'warn');

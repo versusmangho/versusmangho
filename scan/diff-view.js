@@ -484,7 +484,7 @@
         document.querySelectorAll('#scan-diff [data-act="export-png"], #scan-diff [data-act="export-copy"]').forEach(b => { b.disabled = true; });
         setExportMsg('이미지 만드는 중…', '');
 
-        const isLight = global.VMH.Theme ? global.VMH.Theme.current() === 'light' : document.documentElement.dataset.theme === 'light';
+        const isLight = global.VMH.Theme ? global.VMH.Theme.current === 'light' : document.documentElement.dataset.theme === 'light';
         const sheet = buildExportSheet(rows, isLight);
         const SheetExport = global.VMH.SheetExport || global.VMH.ScanExport;
         try {
