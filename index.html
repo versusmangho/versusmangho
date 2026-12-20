@@ -1227,38 +1227,44 @@
 
 
 <!-- 공용 라이브러리 → 매칭 본체 → 매칭 자동 인식 → 층수 측정기 순서로 읽혀야 한다 -->
-<script src="lib/util.js?v=20261125-modular"></script>
-<script src="lib/imghash.js"></script>
-<script src="lib/screen-capture.js"></script>
-<script src="lib/capture-hub.js"></script>
-<script src="lib/tabs.js?v=20261125-polish2"></script>
-<script src="lib/notify.js"></script>
-<script src="lib/popup.js?v=20261125-audit-fix"></script>
+<script src="lib/util.js?v=20261220-r1"></script>
+<script src="lib/imghash.js?v=20261220-r1"></script>
+<script src="lib/template-ocr.js?v=20261220-r1"></script>
+<script src="lib/worker-timer.js?v=20261220-r1"></script>
+<script src="lib/game-rect.js?v=20261220-r1"></script>
+<script src="lib/screen-capture.js?v=20261220-r1"></script>
+<script src="lib/capture-hub.js?v=20261220-r1"></script>
+<script src="lib/tabs.js?v=20261220-r1"></script>
+<script src="lib/notify.js?v=20261220-r1"></script>
+<script src="lib/popup.js?v=20261220-r1"></script>
 <script src="lib/djmax-room.js?v=20261220-cmd3"></script>
-<script src="lib/incidents.js?v=20261122-int-rect"></script>
+<script src="lib/incidents.js?v=20261220-r1"></script>
+<script src="lib/helper-client.js?v=20261220-r1"></script>
+<script src="lib/sheet-export.js?v=20261220-r1"></script>
+<script src="lib/varchive.js?v=20261220-r1"></script>
+<script src="lib/shell.js?v=20261220-r1"></script>
 
-<script src="script.js?v=20261220-botpick"></script>
+<script src="script.js?v=20261220-r1"></script>
 <script src="tier-chart.js?v=20261220-hard"></script>
-<script src="auto-room.js?v=20261206-audit"></script>
+<script src="auto-room.js?v=20261220-r1"></script>
 
 <script src="floor/core.js?v=20261220-fs2"></script>
 <script src="floor/memo.js?v=20261220-fs2"></script>
-<script src="floor/song-db.js?v=20261125-unified-tags"></script>
+<script src="floor/song-db.js?v=20261220-r1"></script>
 <script src="floor/shots.js?v=20261220-fs2"></script>
 <script src="floor/match-screen.js"></script>
 <script src="floor/lobby-marks.js?v=20261220-fs"></script>
 <script src="floor/auto-capture.js?v=20261220-fs2"></script>
-<script src="floor/app.js?v=20261220-fs2"></script>
+<script src="floor/app.js?v=20261220-r1"></script>
 
 <!-- 성과 스캔 — 층수 측정기의 곡 DB(songDatabase)와 자켓 sig(sigTable)를 쓰므로 그 뒤에 -->
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="scan/reader.js?v=20261206-audit"></script>
-<script src="scan/export.js?v=20261206-audit"></script>
 <script src="scan/stats.js?v=20261220-clean"></script>
-<script src="scan/app.js?v=20261220-clean"></script>
+<script src="scan/app.js?v=20261220-r1"></script>
 
-<!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · scan/app.js(도우미 호출) 다음이어야 한다 -->
-<script src="auto-host.js?v=20261220-cmd3"></script>
+<!-- 자동 방장 봇 — script.js(priorityOrder) · auto-room.js(장부) · lib/helper-client.js 다음이어야 한다 -->
+<script src="auto-host.js?v=20261220-r1"></script>
 
 <!-- 놀이터 — lib/imghash.js와 floor/* (thumbRefs, songDatabase, selectSongFromSearch) 다음이어야 한다 -->
 <script src="playground.js?v=20261220-clean"></script>

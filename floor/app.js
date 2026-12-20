@@ -1,36 +1,8 @@
 /* 화면 그리기 — 층수 표, 곡 검색, 복사, 보정, 이벤트 연결. */
 
-function binarizeButton(canvas) {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i+1], b = data[i+2];
-        const isWhite = r >= 240 && g >= 240 && b >= 240;
-        const v = isWhite ? 255 : 0;
-        data[i] = data[i+1] = data[i+2] = v;
-        data[i+3] = 255;
-    }
-    const newCanvas = document.createElement('canvas'); newCanvas.width = canvas.width; newCanvas.height = canvas.height;
-    newCanvas.getContext('2d', { willReadFrequently: true }).putImageData(imageData, 0, 0);
-    return newCanvas;
-}
-
-function binarizeDifficulty(canvas) {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i+1], b = data[i+2];
-        const isBlack = r <= 64 && g <= 64 && b <= 64;
-        const v = isBlack ? 255 : 0;
-        data[i] = data[i+1] = data[i+2] = v;
-        data[i+3] = 255;
-    }
-    const newCanvas = document.createElement('canvas'); newCanvas.width = canvas.width; newCanvas.height = canvas.height;
-    newCanvas.getContext('2d', { willReadFrequently: true }).putImageData(imageData, 0, 0);
-    return newCanvas;
-}
+// 트랙바 이진화는 공용 lib/imghash.js에 있다 (generate-hashes.js와 단일 출처)
+function binarizeButton(canvas) { return VMH.ImgHash.binarizeButton(canvas); }
+function binarizeDifficulty(canvas) { return VMH.ImgHash.binarizeDifficulty(canvas); }
 
 function rejectNotDjmaxShot(img, msg) {
     if (img && img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
@@ -631,6 +603,110 @@ VMH.Floor = {
    카드 DOM이 곧 상태라(보고 있는 스샷이 달라 화면에서 떼어져 있어도) 거기서 그대로 읽는다.
    자켓 주소와 층수 칸 색도 카드에 있는 것을 그대로 쓴다(자켓은 로페봇으로 물러난 뒤의 주소).
    일망호 모드에서는 가장 최근에 읽은 곡의 층수 표만 혼자 띄운다(solo — 매칭 순서는 빠진다). */
+// 단축키 '/' 등록 — lib/tabs.js가 층수 탭 내부를 직접 알지 않도록 여기서 등록한다
+VMH.Tabs?.registerShortcut?.('/', () => {
+    VMH.Tabs.show('floor');
+    setMode('general');
+    const input = document.getElementById('songSearchInput');
+    if (input) { input.focus(); input.select(); }
+});
+
+/* 일망호 팝업 표의 태그 칸 줄 수를 재서 1줄(정가운데) / 2줄(좌·우 상하 중앙) / 3줄 이상(드롭캡) 클래스를 붙인다 */
+function layoutFloorPopupCells(w) {
+    if (!w || w.closed || !w.document?.querySelectorAll) return;
+    const cells = w.document.querySelectorAll('.grid .cell.has-tags');
+    if (!cells.length) return;
+    cells.forEach(c => { c.classList.remove('tags-1', 'tags-3'); c.classList.add('tags-2'); });
+    const modes = [];
+    cells.forEach(c => {
+        if (!c.clientWidth) { modes.push('tags-2'); return; }
+        const tagsBox = c.querySelector('.tags');
+        const items = tagsBox ? tagsBox.querySelectorAll('.t') : null;
+        if (!items || !items.length) { modes.push('tags-1'); return; }
+        let lines = 0, lastTop = -Infinity;
+        for (const el of items) {
+            const top = el.getBoundingClientRect().top;
+            if (lines === 0 || Math.abs(top - lastTop) > 4) { lines++; lastTop = top; }
+        }
+        if (lines === 1 && tagsBox.scrollWidth > tagsBox.clientWidth + 1) modes.push('tags-3');
+        else if (lines <= 1) modes.push('tags-1');
+        else if (lines === 2) modes.push('tags-2');
+        else modes.push('tags-3');
+    });
+    cells.forEach((c, i) => {
+        const m = modes[i];
+        if (m !== 'tags-2') { c.classList.remove('tags-2'); c.classList.add(m); }
+    });
+}
+
+const FLOOR_POPUP_CSS = `
+    .songs { flex: 1 1 0; }
+    .song-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5em; }
+    .song { min-width: 0; text-align: center; }
+    .song.banned { opacity: .3; }
+    .song .jacket { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid #334155; background: #1e293b; }
+    .song .jacket.none { display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 1.6rem; font-weight: 900; }
+    .song .pat { margin-top: .28em; font-size: .95rem; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+    .song .floor { display: inline-block; margin-top: .2em; font-size: 1.12rem; font-weight: 900; padding: .12em .48em; border-radius: 6px; white-space: nowrap; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+    .song .myrec { margin-top: .2em; font-family: 'Orbitron', system-ui, sans-serif; font-size: .78rem; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+    .song .myrec.is-mc, .grid .cell .myrec.is-mc { color: #7dd3fc; }
+    .song .myrec.is-pp, .grid .cell .myrec.is-pp { color: #fde047; }
+    .song .song-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .2em; margin-top: .24em; font-size: .74rem; line-height: 1.3; }
+    .t { display: inline-flex; align-items: center; justify-content: center; height: 1.48em; padding: 0 .38em; line-height: 1;
+         font-family: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', sans-serif; letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
+         border-radius: 4px; background: rgba(0,0,0,.35); font-weight: 700; white-space: nowrap; }
+    .t.myrec { background: rgba(15,23,42,.88); color: #f8fafc; box-shadow: inset 0 0 0 1px rgba(203,213,225,.55); }
+    .t.myrec.is-mc { color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(186,230,253,.85); }
+    .t.myrec.is-pp { color: #fde047; box-shadow: inset 0 0 0 1px rgba(254,240,138,.85); }
+    .t.va { background: rgba(140,108,16,.9); color: #fefce8; box-shadow: inset 0 0 0 1px rgba(254,240,138,.45); }
+    .t.lope { background: rgba(158,62,54,.9); color: #fff5f4; box-shadow: inset 0 0 0 1px rgba(255,150,138,.45); }
+    .t.memo { background: rgba(14,116,144,.92); color: #ffffff; box-shadow: inset 0 0 0 1px rgba(103,232,249,.5); }
+    .chart { flex: 1 1 0; align-self: stretch; min-height: 0; display: flex; flex-direction: column; }
+    .chart h2 { flex: 0 0 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 2.6em repeat(4, minmax(0, 1fr)); grid-template-rows: auto repeat(4, minmax(0, 1fr)); gap: .25em; }
+    .grid > div { display: flex; align-items: center; justify-content: center; border-radius: 5px; overflow: hidden; min-height: 0; }
+    .grid .hd { font-size: .85rem; font-weight: 900; min-height: 1.6em; color: #fff; white-space: nowrap; }
+    .grid .cell { position: relative; flex-direction: column; align-items: center; justify-content: center; padding: .24rem .38rem; font-weight: 900; color: #fff; }
+    .grid .cell-main { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .grid .cell .val { font-size: 1.32rem; line-height: 1.05; white-space: nowrap; text-shadow: 1px 1px 3px rgba(0,0,0,.45); }
+    .grid .cell .myrec { margin-top: .14rem; font-family: 'Orbitron', system-ui, sans-serif; font-size: .66rem; font-weight: 700; line-height: 1.15; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.52); color: #f1f5f9; white-space: nowrap; }
+    .grid .cell .lv { font-weight: 400; opacity: .85; margin-right: .14em; }
+    .grid .cell.has-tags { padding: .28rem .46rem; font-size: .74rem; line-height: 1.32; }
+    .grid .cell.has-tags.tags-1 { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .42rem; }
+    .grid .cell.has-tags.tags-1 .cell-main { float: none; margin: 0; align-items: center; }
+    .grid .cell.has-tags.tags-1 .tags { display: flex; flex-wrap: nowrap; align-items: center; gap: .22rem; flex: 0 1 auto; min-width: 0; }
+    .grid .cell.has-tags.tags-1 .t { margin: 0; }
+    .grid .cell.has-tags.tags-2 { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .42rem; }
+    .grid .cell.has-tags.tags-2 .cell-main { float: none; margin: 0; align-items: flex-start; }
+    .grid .cell.has-tags.tags-2 .tags { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: .2rem .22rem; flex: 1 1 auto; min-width: 0; }
+    .grid .cell.has-tags.tags-2 .t { margin: 0; }
+    .grid .cell.has-tags.tags-3 { display: block; text-align: left; padding: .22rem .4rem .18rem; line-height: 1.24; }
+    .grid .cell.has-tags.tags-3 .cell-main { float: left; margin: 0 .4rem .1rem 0; align-items: flex-start; }
+    .grid .cell.has-tags.tags-3 .tags { display: inline; }
+    .grid .cell.has-tags.tags-3 .t { display: inline-flex; margin: 0 .2rem .14rem 0; vertical-align: top; }
+    .chart h2 .bpm { margin-left: .6em; color: #22d3ee; letter-spacing: 0; }
+    .grid .cell.none { background: #131822; color: #4b5563; font-size: .8rem; }
+    .grid .cell.nofloor { background: #262e3c; color: #9ca3af; }
+    .grid .cell.nofloor .val { font-size: .85rem; text-shadow: none; }
+    :root[data-theme="light"] .song .jacket { border-color: #cbd5e1; background: #e2e8f0; }
+    :root[data-theme="light"] .song .jacket.none { color: #64748b; }
+    :root[data-theme="light"] .song .pat { color: #334155; }
+    :root[data-theme="light"] .song .t.myrec { background: #e2e8f0; color: #0f172a; box-shadow: inset 0 0 0 1px #94a3b8; }
+    :root[data-theme="light"] .song .t.myrec.is-mc { background: #e0f2fe; color: #0369a1; box-shadow: inset 0 0 0 1px #38bdf8; }
+    :root[data-theme="light"] .song .t.myrec.is-pp { background: #fef9c3; color: #854d0e; box-shadow: inset 0 0 0 1px #eab308; }
+    :root[data-theme="light"] .song .t.va { background: #fef3c7; color: #854d0e; box-shadow: inset 0 0 0 1px #f59e0b; }
+    :root[data-theme="light"] .song .t.lope { background: #fee2e2; color: #991b1b; box-shadow: inset 0 0 0 1px #f87171; }
+    :root[data-theme="light"] .song .t.memo { background: #0e7490; color: #ffffff; box-shadow: inset 0 0 0 1px #06b6d4; }
+    :root[data-theme="light"] .chart h2 .bpm { color: #1d4ed8; }
+    :root[data-theme="light"] .grid .cell .val { text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+    :root[data-theme="light"] .grid .cell.none { background: #e2e8f0; color: #94a3b8; }
+    :root[data-theme="light"] .grid .cell.nofloor { background: #dde6f3; color: #475b75; }
+    :root[data-theme="light"] .grid .cell.nofloor .val { text-shadow: none; }
+    :root[data-theme="light"] .grid .cell.nofloor .myrec { background: rgba(15,23,42,.08); color: #334155; }
+    :root[data-theme="light"] .grid .cell.nofloor .myrec.is-mc { color: #0369a1; }
+    :root[data-theme="light"] .grid .cell.nofloor .myrec.is-pp { color: #a16207; }
+`;
+
 VMH.Popup.addSection('songs', () => {
     if (isSoloMode()) return popupGeneralChart();
     const entry = shotHistory.versus[shotHistory.versus.length - 1];
@@ -648,7 +724,7 @@ VMH.Popup.addSection('songs', () => {
              + `<span class="floor" style="background:${bg}">${circledLevel(r.dataset.level)} ${escapeHtml(r.dataset.floorName || '')}</span>`
              + tagHtml + `</div>`;
     }).join('')}</div></div>`;
-}, { solo: () => isSoloMode() });
+}, { solo: () => isSoloMode(), css: FLOOR_POPUP_CSS, onRender: layoutFloorPopupCells });
 
 /* 일망호·프리스타일 표(4B~8B × NM~SC) — 칸마다 왼쪽 위에 레벨+층수, 옆→아래로 태그 목록. 색은 본 화면의 표와 같다. 자켓은 뺀다.
    태그는 공용 렌더러(renderPatternTags)로 내 기록 → 내 메모 → V-ARCHIVE → 로페봇 순으로 그린다 */

@@ -114,77 +114,20 @@ function getSongDataSync(tId) {
     } : { success: false };
 }
 
-/* ── 내 V-ARCHIVE 최고 기록 ───────────────────
-   옵션 탭의 성과 스캔 DJ 이름(scanOptionsV1.dj)이 설정되어 있으면
-   V-ARCHIVE 공개 기록을 한 번 불러와 버망호 카드·일망호 표에 작게 표시한다. */
-const MY_REC_PAT_SHORT = { NORMAL: 'NM', HARD: 'HD', MAXIMUM: 'MX', SC: 'SC', NM: 'NM', HD: 'HD', MX: 'MX' };
-let myVarchiveRecords = new Map();
-let myVarchiveDj = '';
-let myVarchiveLoadGen = 0;
-
+/* ── 내 V-ARCHIVE 최고 기록 (lib/varchive.js 공용 캐시에 위임) ─────────────────── */
 function readConfiguredDj() {
-    try {
-        const raw = JSON.parse(localStorage.getItem('scanOptionsV1'));
-        return (raw && typeof raw.dj === 'string') ? raw.dj.trim() : '';
-    } catch { return ''; }
+    return window.VMH?.VArchive ? window.VMH.VArchive.readConfiguredDj() : '';
 }
-
 function getMyRecord(titleId, btn, diff) {
-    if (!btn || !diff || !myVarchiveRecords.size) return null;
-    return myVarchiveRecords.get(`${parseInt(titleId)}|${btn}|${diff}`) || null;
+    return window.VMH?.VArchive ? window.VMH.VArchive.getMyRecord(titleId, btn, diff) : null;
 }
-
 function refreshMyRecordViews() {
     if (typeof refreshFloorTagViews === 'function') refreshFloorTagViews();
 }
-
-async function loadMyVarchiveRecords(force = false) {
-    const dj = readConfiguredDj();
-    if (!dj) {
-        if (myVarchiveRecords.size || myVarchiveDj) {
-            myVarchiveRecords = new Map();
-            myVarchiveDj = '';
-            refreshMyRecordViews();
-        }
-        return;
-    }
-    if (!force && dj === myVarchiveDj && myVarchiveRecords.size > 0) return;
-    const gen = ++myVarchiveLoadGen;
-    const encDj = encodeURIComponent(dj);
-    const results = await Promise.allSettled([4, 5, 6, 8].map(async b => {
-        const d = await fetchFloorJson(`https://v-archive.net/api/v2/archive/${encDj}/button/${b}`, false);
-        return { b, d };
-    }));
-    if (gen !== myVarchiveLoadGen || readConfiguredDj() !== dj) return;
-    const next = new Map();
-    let okCount = 0;
-    for (const r of results) {
-        if (r.status !== 'fulfilled' || !r.value?.d || r.value.d.success === false || !Array.isArray(r.value.d.records)) continue;
-        okCount++;
-        const { b, d } = r.value;
-        d.records.forEach(rec => {
-            const pat = MY_REC_PAT_SHORT[String(rec.pattern || '').toUpperCase()];
-            const score = Number(rec.score);
-            if (!pat || !Number.isFinite(score) || score < 0 || score > 100) return;
-            const maxCombo = rec.maxCombo === true || rec.maxCombo === 1 || rec.maxCombo === '1';
-            next.set(`${rec.title}|${b}B|${pat}`, { score, maxCombo });
-        });
-    }
-    // 일시적인 네트워크 장애로 4개 버튼이 모두 실패하면 기존에 불러둔 기록을 지우지 않는다
-    if (okCount === 0 && dj === myVarchiveDj && myVarchiveRecords.size > 0) return;
-    myVarchiveRecords = next;
-    myVarchiveDj = dj;
-    refreshMyRecordViews();
+function loadMyVarchiveRecords(force = false) {
+    return window.VMH?.VArchive ? window.VMH.VArchive.loadMyRecords(force) : Promise.resolve();
 }
-
-window.addEventListener('storage', (e) => {
-    if (e.key === 'scanOptionsV1') loadMyVarchiveRecords(true);
-});
-window.addEventListener('vmh:varchive-updated', () => loadMyVarchiveRecords(true));
-document.addEventListener('DOMContentLoaded', () => {
-    const djInput = document.getElementById('scan-dj-input');
-    if (djInput) djInput.addEventListener('change', () => setTimeout(() => loadMyVarchiveRecords(true), 50));
-});
+if (window.VMH?.VArchive) window.VMH.VArchive.onRecordsChange(refreshMyRecordViews);
 
 /* 로페봇 곡 정보는 v-archive에 없는 곡을 만났을 때만 한 번 받아온다.
    v-archive로 다 커버되면 요청이 아예 나가지 않는다. */

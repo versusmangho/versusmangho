@@ -101,6 +101,7 @@ async function test(name, run) {
         const ctx = context({ Blob, URL: { createObjectURL: () => 'blob:' + ++created, revokeObjectURL: () => revoked++ },
             Worker: class { constructor() { if (fail) throw Error('blocked'); } terminate() { stopped++; } },
             setInterval: () => ++fallback, clearInterval() {} });
+        vm.runInContext(read('lib/worker-timer.js'), ctx);
         vm.runInContext(read('lib/screen-capture.js'), ctx);
         ctx.VMH.ScreenCapture.createTicker(500, () => {})(); fail = true;
         ctx.VMH.ScreenCapture.createTicker(500, () => {})();

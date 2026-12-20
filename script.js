@@ -941,6 +941,24 @@ function priorityOrder() {
     return getSortedPlayers({ key: 'priority', order: 'desc' }).filter(p => !p.onHold);
 }
 
+const QUEUE_POPUP_CSS = `
+    .queue { flex: 0 1 17em; }
+    .q { display: grid; grid-template-columns: 1.3em minmax(0, 1fr) auto; align-items: center; gap: .45em; padding: .18em 0; }
+    .q .rank { font-size: .8rem; color: #6b7280; text-align: right; }
+    .q.top .rank { color: #22d3ee; }
+    .q .who { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .9rem; font-weight: 600; }
+    .q .who img { height: 1.9em; width: auto; max-width: 100%; vertical-align: middle; border-radius: 4px; border: 1px solid #334155; }
+    .q .score { font-size: .85rem; }
+    .q .wait { font-size: .65rem; color: #94a3b8; margin-left: .3em; }
+    .q.urgent .score, .q.urgent .wait { color: #fca5a5; }
+    .q .tag { font-family: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', sans-serif; font-size: .6rem; font-weight: 700; padding: 0 .4em; border-radius: 999px; border: 1px solid #4ade80; color: #86efac; margin-left: .3em; vertical-align: middle; }
+    :root[data-theme="light"] .q .rank, :root[data-theme="light"] .q .wait { color: #475b75; }
+    :root[data-theme="light"] .q.top .rank { color: #1d4ed8; }
+    :root[data-theme="light"] .q.urgent .score, :root[data-theme="light"] .q.urgent .wait { color: #9f1239; }
+    :root[data-theme="light"] .q .who img { border-color: #cbd5e1; }
+    :root[data-theme="light"] .q .tag { color: #166534; border-color: #15803d; background: #dcfce7; }
+`;
+
 VMH.Popup.addSection('queue', () => {
     if (!room || !room.players || !room.players.length) return '';
     const list = priorityOrder();
@@ -952,7 +970,7 @@ VMH.Popup.addSection('queue', () => {
         return `<div class="${cls}"><span class="rank num">${i + 1}</span><span class="who">${playerLabelHtml(p)}${p.matchCount === 0 ? '<span class="tag">신입</span>' : ''}</span>`
              + `<span><span class="score num">${st.score.toFixed(2)}</span><span class="wait">대기 ${st.W_curr}</span></span></div>`;
     }).join('')}</div>`;
-});
+}, { css: QUEUE_POPUP_CSS });
 
 // 직전 렌더한 로그 시그니처. eventLog가 바뀌지 않으면 다시 그리지 않아
 // 단순 닉네임 클릭 시 로그가 깜빡(재렌더)되는 것을 막는다.
@@ -1303,27 +1321,7 @@ syncSafeguardText();
     render();
 })();
 
-/* ── 도움말로 보내기 ─────────────────
-   설명은 전부 도움말 탭에 모여 있다. 다른 탭의 '도움말' 버튼(data-goto-help)과
-   도움말 탭 맨 위의 목차(data-help-go)가 같은 자리로 데려간다. */
-/* 헤더 줄 수가 바뀌어도 도움말/의심 장면의 제목이 헤더 뒤로 숨지 않게 한다. */
-(function syncHeaderOffset() {
-    const header = document.querySelector('body > header');
-    if (!header) return;
-    const update = () => document.documentElement.style.setProperty('--header-height', `${header.offsetHeight}px`);
-    update();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(header);
-})();
-
-document.addEventListener('click', (e) => {
-    const inHelp = e.target.closest('[data-help-go]');
-    if (inHelp) { VMH.UI.scrollToHelpSection(inHelp.dataset.helpGo); return; }
-
-    const toHelp = e.target.closest('[data-goto-help]');
-    if (toHelp) {
-        VMH.UI.jumpToHelp(toHelp.dataset.gotoHelp);
-    }
-});
+// 헤더 높이 동기화·도움말 이동·툴팁은 lib/shell.js에서 공용 초기화한다.
 
 // 매칭 로그 접기/펼치기
 VMH.UI.bindCollapsible(
@@ -1379,34 +1377,10 @@ VMH.UI.bindCollapsible(
  * =========================================================================
  */
 
-function showInlineMsg(el, text) {
-  if (!el) return;
-  el.textContent = text;
-  el.style.display = "block";
-  clearTimeout(el.__hideTimer);
-  el.__hideTimer = setTimeout(() => { el.style.display = "none"; }, 1500);
-}
-
-function fallbackCopyText(text) {
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.setAttribute("readonly", "");
-  ta.style.position = "fixed";
-  ta.style.left = "-9999px";
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand("copy"); } catch { /* fallback, ignore */ }
-  document.body.removeChild(ta);
-}
-
-function copyToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text).catch(() => { fallbackCopyText(text); });
-  }
-  // file:// 로 열었거나 일부 환경에서 권한 문제 시 대비
-  fallbackCopyText(text);
-  return Promise.resolve();
-}
+// 공용 클립보드/인라인 안내(lib/util.js) 하위 호환 별칭
+function showInlineMsg(el, text) { VMH.UI.showInlineMsg(el, text, 1500); }
+function fallbackCopyText(text) { return VMH.Clipboard.fallbackCopyText(text); }
+function copyToClipboard(text) { return VMH.Clipboard.copyText(text); }
 
 // 티어별 난이도 표 렌더링·복사는 tier-chart.js에 있다 (script.js 다음 로드)
 
@@ -1444,92 +1418,4 @@ document.addEventListener('DOMContentLoaded', function() {
     // 토글 스위치 변경 시 UI 즉시 새로고침
     document.getElementById('newcomer-toggle')?.addEventListener('change', () => refreshUI());
     document.getElementById('safeguard-toggle')?.addEventListener('change', () => refreshUI());
-
-    // 전역 플로팅 툴팁 (.help-tip) — 카드의 backdrop-filter 스태킹 컨텍스트와 붙박이 헤더 가림·화면 끝 잘림을 피한다
-    (function initHelpTooltips() {
-        const pop = document.createElement('div');
-        pop.id = 'vmh-tooltip';
-        pop.className = 'vmh-tooltip';
-        pop.setAttribute('role', 'tooltip');
-        document.body.appendChild(pop);
-
-        let activeBtn = null;
-        let pinnedByClick = false;
-
-        function position(btn) {
-            const text = btn.getAttribute('data-tip');
-            if (!text) return hide();
-            pop.textContent = text;
-            pop.classList.remove('is-below');
-            pop.style.left = '0px';
-            pop.style.top = '0px';
-            pop.classList.add('is-open');
-
-            const rect = btn.getBoundingClientRect();
-            const header = document.querySelector('header');
-            const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-            const tipRect = pop.getBoundingClientRect();
-            const gap = 8;
-            const margin = 12;
-
-            const spaceAbove = rect.top - headerBottom - gap;
-            const placeBelow = spaceAbove < tipRect.height + 6;
-            const top = placeBelow ? (rect.bottom + gap) : (rect.top - tipRect.height - gap);
-            const rawLeft = rect.left + rect.width / 2 - tipRect.width / 2;
-            const left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, rawLeft));
-            const arrowLeft = Math.max(12, Math.min(tipRect.width - 12, rect.left + rect.width / 2 - left));
-
-            pop.classList.toggle('is-below', placeBelow);
-            pop.style.left = `${Math.round(left)}px`;
-            pop.style.top = `${Math.round(Math.max(margin, top))}px`;
-            pop.style.setProperty('--tip-arrow-x', `${Math.round(arrowLeft)}px`);
-        }
-
-        function show(btn, fromClick = false) {
-            activeBtn = btn;
-            if (fromClick) pinnedByClick = true;
-            position(btn);
-        }
-
-        function hide() {
-            activeBtn = null;
-            pinnedByClick = false;
-            pop.classList.remove('is-open', 'is-below');
-        }
-
-        document.addEventListener('mouseover', (e) => {
-            const btn = e.target.closest('.help-tip');
-            if (btn) show(btn, false);
-        });
-        document.addEventListener('mouseout', (e) => {
-            const btn = e.target.closest('.help-tip');
-            if (btn && btn === activeBtn && !pinnedByClick) {
-                if (!e.relatedTarget || !btn.contains(e.relatedTarget)) hide();
-            }
-        });
-        document.addEventListener('focusin', (e) => {
-            const btn = e.target.closest('.help-tip');
-            if (btn) show(btn, false);
-        });
-        document.addEventListener('focusout', (e) => {
-            const btn = e.target.closest('.help-tip');
-            if (btn && btn === activeBtn && !pinnedByClick) hide();
-        });
-        document.addEventListener('click', (e) => {
-            const btn = e.target.closest('.help-tip');
-            if (btn) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (activeBtn === btn && pinnedByClick) hide();
-                else show(btn, true);
-                return;
-            }
-            if (activeBtn) hide();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && activeBtn) hide();
-        });
-        window.addEventListener('scroll', () => { if (activeBtn) hide(); }, { passive: true, capture: true });
-        window.addEventListener('resize', () => { if (activeBtn) position(activeBtn); }, { passive: true });
-    })();
 });

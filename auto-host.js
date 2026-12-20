@@ -108,9 +108,17 @@
         try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch { /* 무시 */ }
     }
 
-    /* ── 도우미 프로그램 ───────────────── */
-    // 성과 스캔이 이미 찾아 둔 도우미를 그대로 쓴다 — 주소를 따로 두드리면 브라우저가 로컬 접근 권한을 또 묻는다
+    /* ── 도우미 프로그램 (lib/helper-client.js 공용 클라이언트 우선, 단독 테스트 시 VMH.Scan 폴백) ───────────────── */
+    const Helper = () => window.VMH.Helper;
     const Scan = () => window.VMH.Scan;
+    const helperInfo = () => Helper()?.state?.helper ?? Scan()?.state?.helper ?? null;
+    const helperLaunching = () => !!(Helper()?.state?.launching ?? Scan()?.state?.launching);
+    const helperCall = (p, b) => (Helper()?.call ? Helper().call(p, b) : Scan().helperCall(p, b));
+    const helperCheck = () => (Helper()?.check ? Helper().check() : Scan()?.checkHelper?.());
+    const helperInvalidate = () => {
+        if (Helper()?.invalidate) Helper().invalidate();
+        else if (Scan()?.state) Scan().state.helper = null;
+    };
     function stop(reason, focus) { const e = new Error(reason); e.quiet = true; e.focus = !!focus; throw e; }
 
     // 끄기·공유 변경 후 다시 켜져도, 이전 비동기 작업은 되살리지 않는다.
@@ -137,17 +145,17 @@
     async function helper(path, body, onDispatch) {
         assertWork();
         if (Hub.isStale()) stop('공유 화면이 멈춰 입력을 중단했습니다');
-        if (!(Scan()?.state.helper?.version >= 9)) stop('도우미 프로그램을 새로 받아 실행하세요 (v9 이상 필요)');
-        if (Scan().state.running) stop('성과 스캔이 진행 중입니다');
+        if (!(helperInfo()?.version >= 9)) stop('도우미 프로그램을 새로 받아 실행하세요 (v9 이상 필요)');
+        if (Scan()?.state?.running) stop('성과 스캔이 진행 중입니다');
         let r;
         try {
             if (onDispatch) onDispatch();
-            r = await Scan().helperCall(path, body);
+            r = await helperCall(path, body);
         }
         catch {
             assertWork();
             // 도우미가 꺼졌다 — 찾은 것을 지워 두면 ensureHelper가 다시 켜질 때까지 찾아본다
-            if (Scan()) Scan().state.helper = null;
+            helperInvalidate();
             stop('도우미 프로그램에 연결하지 못했습니다');
         }
         assertWork();
@@ -821,23 +829,20 @@
         if (!opts.on) return false;
         if (state.busy || !Hub.receiving('room') || Hub.isStale()) return false;   // 멈췄거나 매칭에 오지 않는 화면은 쓰지 않는다
         if (Date.now() < state.retryAt) return false;   // 게임 창이 앞에 없어 멈춘 직후 — 조금 쉬고 다시 해 본다
-        const S = Scan();
-        if (!S || !S.state.helper) { ensureHelper(); return false; }
-        if (!S.state.helper.windows) return false;
-        if (!(S.state.helper.version >= 9)) return false;   // v9부터 Netlify 웹 연결을 허용한다
-        return !S.state.running;   // 성과 스캔과 같이 돌지 않는다 — 둘 다 게임에 키를 보낸다
+        const h = helperInfo();
+        if (!h) { ensureHelper(); return false; }
+        if (!h.windows) return false;
+        if (!(h.version >= 9)) return false;   // v9부터 Netlify 웹 연결을 허용한다
+        return !Scan()?.state?.running;   // 성과 스캔과 같이 돌지 않는다 — 둘 다 게임에 키를 보낸다
     }
 
-    /* 도우미 찾기 — 성과 스캔 탭은 그 탭을 열 때만 찾는다(웹에서 127.0.0.1을 부르면 브라우저가 권한을 물을 수 있어서,
-       매칭만 쓰는 사람에게 묻지 않으려고). 그래서 스캔 탭을 한 번도 안 열면 봇이 영영 움직이지 않았다.
-       봇을 켠 사람은 도우미를 쓰겠다는 것이니, 켜져 있는 동안 못 찾았으면 여기서 찾는다 (HELPER_PROBE_MS마다) */
     let probing = false, probeAt = 0;
     function ensureHelper(now) {
-        const S = Scan();
-        if (!opts.on || !S || !S.checkHelper || S.state.helper || S.state.running || S.state.launching || probing) return;
+        const hasCheck = !!(Helper()?.check || Scan()?.checkHelper);
+        if (!opts.on || !hasCheck || helperInfo() || Scan()?.state?.running || helperLaunching() || probing) return;
         if (!now && Date.now() < probeAt) return;
         probing = true; probeAt = Date.now() + HELPER_PROBE_MS;
-        Promise.resolve().then(() => S.checkHelper()).catch(() => {}).finally(() => { probing = false; render(); });
+        Promise.resolve().then(() => helperCheck()).catch(() => {}).finally(() => { probing = false; render(); });
     }
 
     /* auto-room.js가 로비 명단을 확정할 때마다 부른다 (명단이 흔들리는 프레임에서는 불리지 않는다).
@@ -1014,7 +1019,7 @@
             }
         } finally {
             // 게임을 불러왔으면 원래 쓰던 창으로 돌려놓는다 (그새 직접 다른 창으로 옮겼으면 도우미가 그대로 둔다)
-            try { await Scan().helperCall('/helper/restore', {}); } catch { /* 옛 도우미 */ }
+            try { await helperCall('/helper/restore', {}); } catch { /* 옛 도우미 */ }
             try { await Hub.setFrameRate(IDLE_FPS); } catch { /* 공유가 종료된 경우 */ }
             activeVersion = null;
             state.busy = false; state.note = note; state.at = new Date(); render();
@@ -1031,10 +1036,12 @@
 
     // 준비 목록 — 도우미·게임 화면·봇 지정 3단계를 공용 체크리스트로 표시한다. 봇을 켜기 전에도 보인다
     function renderChecks() {
-        const el = $('auto-host-helper'), S = Scan();
-        if (!el || !S || !S.helperHtml) return;
+        const el = $('auto-host-helper'), H = Helper(), S = Scan();
+        const getHtml = H?.statusHtml || S?.helperHtml;
+        if (!el || !getHtml) return;
 
-        const helperReady = !!S.state.helper && S.state.helper.version >= 9 && S.state.helper.windows;
+        const h = helperInfo();
+        const helperReady = !!h && h.version >= 9 && h.windows;
         const running = Hub.isRunning(), seen = Hub.receiving('room');
 
         let screenHtml = '';
@@ -1058,7 +1065,7 @@
         }
 
         window.VMH.UI.renderCheckList(el, [
-            { ready: helperReady, name: '도우미', html: S.helperHtml('봇이 게임에 키를 누르려면 필요합니다.', true) },
+            { ready: helperReady, name: '도우미', html: getHtml('봇이 게임에 키를 누르려면 필요합니다.', true) },
             { ready: seen, name: '게임 화면', html: screenHtml },
             { ready: !!botNick, name: '봇 지정', html: botHtml }
         ]);
@@ -1167,8 +1174,8 @@
                 } else if (act === 'clear-bot') {
                     if (typeof setBotId === 'function') setBotId(null);
                 } else {
-                    const S = Scan();
-                    if (S && S.onHelperClick) S.onHelperClick(e);
+                    if (Helper()?.onClick) Helper().onClick(e);
+                    else if (Scan()?.onHelperClick) Scan().onHelperClick(e);
                 }
             });
         }
@@ -1180,12 +1187,10 @@
                 setBotId(btn.dataset.botNick);
             });
         }
-        const S = Scan();
-        if (S && S.onHelper) {
-            S.onHelper(render);
-            // 성과 스캔 탭처럼 이 탭을 열 때·브라우저로 돌아올 때 찾는다 (웹에서 127.0.0.1을 부르면 권한을 물을 수 있어,
-            // 봇을 안 쓰는 사람에게는 묻지 않는다)
-            const look = () => { if (window.VMH && window.VMH.Tabs && window.VMH.Tabs.active === 'bot' && !S.state.helper && !S.state.running && !S.state.launching) S.checkHelper(); };
+        const onHelperChange = Helper()?.onChange || Scan()?.onHelper;
+        if (onHelperChange) {
+            onHelperChange(render);
+            const look = () => { if (window.VMH && window.VMH.Tabs && window.VMH.Tabs.active === 'bot' && !helperInfo() && !Scan()?.state?.running && !helperLaunching()) helperCheck(); };
             if (window.VMH && window.VMH.Tabs) window.VMH.Tabs.onChange(look);
             window.addEventListener('focus', look);
             look();

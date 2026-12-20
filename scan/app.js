@@ -14,6 +14,8 @@
     const Reader = global.VMH.ScanReader;
     const ScanStats = global.VMH.ScanStats;
     const Hub = global.VMH.CaptureHub;
+    const Helper = global.VMH.Helper;
+    const VArchive = global.VMH.VArchive;
     const sleep = global.VMH.ScreenCapture.sleep;
     const esc = global.VMH.escapeHtml;
     const $ = (id) => document.getElementById(id);
@@ -64,10 +66,14 @@
         items: [],            // 읽은 곡 (아래 addReading 참고)
         seq: 0,
         running: false, stopAsked: false, readingImages: false, comparing: false,
-        helper: null,         // /helper/status 결과, 없으면 null
-        helperChecked: false, // 한 번이라도 확인했는지 (웹에서는 이 탭을 열 때 처음 확인한다)
-        launching: false,     // vmh://로 도우미를 켜고 뜨기를 기다리는 중
-        launchFailed: false,  // 켜 봤는데 안 떴다 (= 아직 한 번도 실행한 적이 없을 가능성)
+        get helper() { return Helper.state.helper; },
+        set helper(v) { Helper.state.helper = v; },
+        get helperChecked() { return Helper.state.helperChecked; },
+        set helperChecked(v) { Helper.state.helperChecked = v; },
+        get launching() { return Helper.state.launching; },
+        set launching(v) { Helper.state.launching = v; },
+        get launchFailed() { return Helper.state.launchFailed; },
+        set launchFailed(v) { Helper.state.launchFailed = v; },
         server: null,         // 'id|button|pattern' → { rate, max, rating, djpower } (업로드 전 서버 기록)
         serverDj: '',
         before: null,         // { top50: Map, summary: { [btn]: { tier, djClass } } } (업로드 전 스냅샷)
@@ -126,104 +132,15 @@
         hold.addEventListener('change', () => { opts.hold = clampInt(hold.value, 10, 500, OPT_DEFAULT.hold); hold.value = opts.hold; saveOpts(); });
     }
 
-    // ── 도우미 (helper.py / vmh-helper.exe) ─────────────────
-    // start.bat로 연 페이지면 같은 주소에 있다. 웹(GitHub Pages·onrender)·다른 개발 서버에서는 사용자가 켠 도우미 프로그램이
-    // 127.0.0.1:8777에 있다 (helper.py가 이 사이트에 CORS를 열어 둔다). 먼저 같은 주소, 안 되면 127.0.0.1:8777
-    const HELPER_URL = 'http://127.0.0.1:8777';
-    const HELPER_DOWNLOAD = 'download/vmh-helper.exe?v=9';
-    const HELPER_MIN_VERSION = 9;   // Netlify 웹 연결을 허용한 버전
-    // 도우미를 한 번이라도 실행했으면 이 주소가 그 프로그램 앞으로 등록돼 있다 (helper.py register_scheme)
-    const HELPER_SCHEME = 'vmh://start';
-    const IS_WIN = /Windows/.test(navigator.userAgent);
+    // ── 도우미 (lib/helper-client.js 공용 클라이언트에 위임) ─────────────────
+    const HELPER_MIN_VERSION = Helper.MIN_VERSION;
+    const NO_HELPER = Helper.NO_HELPER;
     const sameOriginHelper = location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    const helperBases = sameOriginHelper ? ['', HELPER_URL] : [HELPER_URL];
-    let helperBase = helperBases[0];
-
-    // 응답 본문까지 제한 시간 안에 받아야 버튼 잠금이 영영 남지 않는다.
-    // 키 입력·업로드는 중간에 응답이 끊겨도 이미 적용됐을 수 있으므로 여기서 재시도하지 않는다.
-    async function fetchJson(url, init, timeoutMs) {
-        const controller = new AbortController();
-        let done = false;
-        sleep(timeoutMs).then(() => { if (!done) controller.abort(); });
-        try {
-            const res = await fetch(url, Object.assign({}, init, { signal: controller.signal }));
-            const data = await res.json().catch(() => null);
-            return { res, data };
-        } finally { done = true; }
-    }
-    async function helperCall(path, body, base = helperBase, timeoutMs = path === '/helper/upload' ? 30000 : 8000) {
-        const init = { headers: { 'X-VMH': '1' }, cache: 'no-store' };
-        if (body) { init.method = 'POST'; init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
-        const { res, data } = await fetchJson(base + path, init, timeoutMs);
-        if (!res.ok && res.status === 404) throw new Error('no-helper');
-        if (!data || typeof data !== 'object') throw new Error('bad-helper-response');
-        return data;
-    }
-    async function probeHelper(deadline = Infinity) {
-        for (const base of helperBases) {
-            if (Date.now() >= deadline) break;
-            try {
-                const s = await helperCall('/helper/status', null, base, Math.min(8000, deadline - Date.now()));
-                if (s && s.ok) { helperBase = base; return s; }
-            } catch { /* 다음 주소 */ }
-        }
-        return null;
-    }
-    let helperChecking = null;
-    function checkHelper() {
-        if (helperChecking) return helperChecking;
-        helperChecking = checkHelperOnce().finally(() => { helperChecking = null; });
-        return helperChecking;
-    }
-    async function checkHelperOnce() {
-        state.helper = null;
-        // 아직 허락을 안 받았으면 브라우저가 권한 창을 띄우고, 누를 때까지 요청이 멈춰 있다 — 그동안 무엇을 누를지 알려 준다
-        state.lnaAsking = !sameOriginHelper && (await lnaState()) === 'prompt';
-        if (state.lnaAsking) renderChecks();
-        state.helper = await probeHelper();
-        state.lnaDenied = !state.helper && !sameOriginHelper && (await lnaState()) === 'denied';
-        state.lnaAsking = false;
-        state.helperChecked = true;
-        renderChecks();
-        return state.helper;
-    }
-    // 웹 페이지는 프로그램을 직접 실행할 수 없다 — 대신 도우미가 등록해 둔 vmh:// 주소를 연다.
-    // 브라우저가 "여시겠습니까?"를 한 번 묻고(항상 허용을 체크할 수 있다), 떴는지는 알려 주지 않으므로 상태를 되물어 확인한다.
-    // 아직 한 번도 실행한 적이 없으면 주소가 등록돼 있지 않아 아무 일도 일어나지 않는다 — 그때는 받아서 한 번 실행하라고 안내한다.
-    // 몇 번이 아니라 몇 초로 센다 — 꺼져 있는 주소로 보낸 요청이 몇 ms 만에 끊길지 몇 초를 끌지는 환경마다 다르다
-    const LAUNCH_WAIT_MS = 15000, LAUNCH_STEP = 600;
-    async function launchHelper() {
-        if (state.launching) return null;
-        state.launching = true;
-        state.launchFailed = false;
-        renderChecks();
-        const until = Date.now() + LAUNCH_WAIT_MS;
-        try {
-            location.href = HELPER_SCHEME;
-            while (Date.now() < until) {
-                await new Promise(r => setTimeout(r, LAUNCH_STEP));
-                const s = await probeHelper(until);
-                if (s) { state.helper = s; state.helperChecked = true; return s; }
-            }
-            state.launchFailed = true;
-            return null;
-        } finally {
-            state.launching = false;
-            renderChecks();
-        }
-    }
-    // Chrome 계열(웨일·엣지 포함)은 공개 사이트가 127.0.0.1을 부르려면 허락이 필요하다 — 권한 창 문구는
-    // "이 기기의 다른 앱 및 서비스에 액세스". 막아 두면 요청이 나가지도 않아(도우미 로그에 아무것도 안 찍힌다)
-    // 꺼진 것과 구별이 안 되므로, 권한 상태를 따로 본다. 권한 이름이 버전마다 다르다 (local-network-access → loopback-network)
-    // 'granted' | 'prompt' | 'denied' | null(권한이 없는 브라우저)
-    async function lnaState() {
-        if (!navigator.permissions) return null;
-        for (const name of ['loopback-network', 'local-network-access']) {
-            try { return (await navigator.permissions.query({ name })).state; } catch { /* 모르는 이름 */ }
-        }
-        return null;
-    }
-    const NO_HELPER = '도우미를 실행한 뒤 다시 시도하세요. 처음이라면 준비 목록에서 다운로드하세요.';
+    const helperCall = (...a) => Helper.call(...a);
+    const checkHelper = () => Helper.check();
+    const helperHtml = (...a) => Helper.statusHtml(...a);
+    const onHelperClick = (e) => Helper.onClick(e);
+    Helper.onChange(() => renderChecks());
 
     // ── 곡 DB ─────────────────
     // songDatabase(곡 정보)와 sigTable(자켓)은 층수 측정기가 페이지를 열 때 받아 둔다
@@ -482,49 +399,8 @@
     // ── 검토 목록 ─────────────────
     const filter = () => (document.querySelector('input[name="scan-filter"]:checked') || {}).value || 'check';
 
-    // 도우미 상태 한 줄 (켜기·받기·다시 확인 단추 포함) — 방장 봇 탭도 같은 줄을 쓴다 (auto-host.js).
-    // 연결·다운로드·다시 확인은 모두 버튼으로 제공하고 onHelperClick으로 넘긴다.
-    // need = 이 도우미가 어디에 필요한지 (탭마다 다르다)
-    function helperHtml(need, compact = false) {
-        const h = state.helper;
-        const name = compact ? '' : '도우미 ';
-        if (h && !(h.version >= HELPER_MIN_VERSION)) return '<div>도우미 업데이트 필요'
-            + '<div class="scan-helper-actions"><button type="button" class="secondary" data-act="helper-download">새 버전 다운로드</button>'
-            + '<button type="button" class="secondary" data-act="helper-retry">다시 확인</button></div>'
-            + '<small>기존 도우미를 종료하고 새 버전을 실행하세요.</small></div>';
-        return h
-            ? '<button type="button" class="secondary" disabled>도우미 연결됨</button>' + (h.windows ? '' : ' · 자동 키 입력은 Windows에서만 지원')
-            : state.lnaAsking ? '<span>연결 권한을 허용해 주세요.<br><small>브라우저의 <b>"이 기기의 다른 앱 및 서비스에 액세스"</b>에서 <b>허용</b>을 선택하세요.</small></span>'
-            : !state.helperChecked ? name + '연결 확인 중…'
-            : state.lnaDenied ? '<span>연결 권한이 차단되어 있습니다.<br><small>주소창의 <b>사이트 설정</b>에서 로컬 네트워크 접근을 허용한 뒤 새로고침하세요.</small></span>'
-            : state.launching ? '<div><button type="button" class="scan-helper-connect" disabled>연결 중…</button><br><small>프로그램을 열지 묻는 창이 나타나면 <b>열기</b>를 누르세요.</small></div>'
-            : '<div>' + name + '실행 필요<div class="scan-helper-actions">' +
-              (IS_WIN ? '<button type="button" class="scan-helper-connect" data-act="helper-open">도우미 연결</button>' : '') +
-              '<button type="button" class="secondary" data-act="helper-download">처음 사용: 다운로드</button>' +
-              '<button type="button" class="secondary" data-act="helper-retry">다시 확인</button></div>' +
-              '<small>' + (state.launchFailed
-                ? '실행을 확인하지 못했습니다. 받은 파일을 직접 실행한 뒤 <b>다시 확인</b>을 누르세요.'
-                : '처음에는 다운로드한 파일을 직접 실행하세요. ' + esc(need)) + '</small></div>';
-    }
-    function onHelperClick(e) {
-        const button = e.target.closest('button[data-act]');
-        if (!button || button.disabled) return;
-        if (button.dataset.act === 'helper-retry') checkHelper();
-        else if (button.dataset.act === 'helper-open') launchHelper();
-        else if (button.dataset.act === 'helper-download') {
-            const link = document.createElement('a');
-            link.href = HELPER_DOWNLOAD;
-            link.download = 'vmh-helper.exe';
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-        }
-    }
-    const helperListeners = [];
-
     function renderChecks() {
         const h = state.helper;
-        helperListeners.forEach(cb => { try { cb(); } catch (e) { console.error('[Scan]', e); } });
         global.VMH.UI.renderCheckList($('scan-checks'), [
             { ready: !!h && h.version >= HELPER_MIN_VERSION, name: '도우미', html: helperHtml('자동 스캔과 업로드에 필요합니다.', true) },
             { ready: Hub.isRunning(), name: '게임 화면', html: Hub.isRunning() ? '연결됨' : '헤더의 <b>게임 화면 연결</b>을 누르세요.' },
@@ -700,84 +576,14 @@
         }
     }
 
-    // ── 서버 기록 비교 ─────────────────
-    const numOrNull = (v) => {
-        if (v === null || v === undefined || v === '') return null;
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-    };
-
-    async function fetchOptionalJson(url, timeoutMs = 15000) {
-        try {
-            const { res, data } = await fetchJson(url, { cache: 'no-store' }, timeoutMs);
-            if (!res.ok || !data || data.success === false) return null;
-            return data;
-        } catch { return null; }
-    }
-
-    async function fetchServerSnapshot(dj, buttons = Reader.BUTTONS, onRetry = null) {
-        const records = new Map();
-        const top50 = new Map();
-        const summary = {};
-        const encDj = encodeURIComponent(dj);
-        for (const b of buttons) {
-            if (opts.dj !== dj) return null;
-            let data = null, tierData = null, djData = null;
-            for (let attempt = 0; attempt <= NET_RETRY_MAX; attempt++) {
-                let err = null, retryable = false, is429 = false;
-                try {
-                    const [recRes, tData, dData] = await Promise.all([
-                        fetchJson('https://v-archive.net/api/v2/archive/' + encDj + '/button/' + b, { cache: 'no-store' }, 20000),
-                        fetchOptionalJson('https://v-archive.net/api/v2/archive/' + encDj + '/tier/' + b, 15000),
-                        fetchOptionalJson('https://v-archive.net/api/v2/archive/' + encDj + '/djClass/' + b, 15000)
-                    ]);
-                    const { res, data: recData } = recRes;
-                    if (res.ok && recData && recData.success !== false) {
-                        if (!Array.isArray(recData.records)) throw new Error('서버 기록 형식을 확인할 수 없습니다');
-                        data = recData; tierData = tData; djData = dData;
-                        break;
-                    }
-                    is429 = res.status === 429;
-                    retryable = is429 || res.status >= 500;
-                    err = new Error((recData && recData.message) || ('HTTP ' + res.status));
-                } catch (e) {
-                    err = e;
-                    retryable = e.message !== '서버 기록 형식을 확인할 수 없습니다';
-                }
-                if (!retryable || attempt === NET_RETRY_MAX || opts.dj !== dj) throw err;
-                const waitMs = (is429 ? 3000 : 2000) * Math.pow(2, attempt);
-                if (onRetry) onRetry(attempt + 1, waitMs);
-                await sleep(waitMs);
-            }
-            const rated = [];
-            data.records.forEach(r => {
-                const p = PAT_SHORT[String(r.pattern).toUpperCase()];
-                if (!p) return;
-                const rate = Number(r.score);
-                if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('서버 정확도 형식이 올바르지 않습니다');
-                const max = r.maxCombo === true || r.maxCombo === 1 || r.maxCombo === '1';
-                const rating = numOrNull(r.rating);
-                const djpower = numOrNull(r.djpower);
-                const key = r.title + '|' + b + '|' + p;
-                records.set(key, { rate, max, rating, djpower, newTab: !!r.newTab });
-                if (rating !== null && rating > 0) rated.push({ key, rating, rate, max, title: Number(r.title) || 0 });
-            });
-            rated.sort((a, b2) => (b2.rating - a.rating) || (b2.rate - a.rate) || (Number(b2.max) - Number(a.max)) || (a.title - b2.title));
-            rated.slice(0, 50).forEach((item, idx) => { top50.set(item.key, idx + 1); });
-            summary[b] = {
-                tier: tierData ? {
-                    top50sum: numOrNull(tierData.top50sum),
-                    tierPoint: numOrNull(tierData.tierPoint),
-                    tierName: tierData.tier && tierData.tier.name ? String(tierData.tier.name) : ''
-                } : null,
-                djClass: djData ? {
-                    djPowerSum: numOrNull(djData.djPowerSum),
-                    djPowerConversion: numOrNull(djData.djPowerConversion),
-                    djClass: djData.djClass ? String(djData.djClass) : ''
-                } : null
-            };
-        }
-        return { records, top50, summary };
+    // ── 서버 기록 비교 (lib/varchive.js 공용 클라이언트 사용) ─────────────────
+    const numOrNull = VArchive.numOrNull;
+    function fetchServerSnapshot(dj, buttons = Reader.BUTTONS, onRetry = null, checkAbort = true) {
+        return VArchive.fetchSnapshot(dj, {
+            buttons,
+            onRetry,
+            shouldAbort: checkAbort ? () => opts.dj !== dj : () => false
+        });
     }
 
     async function loadServer() {
@@ -815,8 +621,8 @@
         state.afterLoading = true;
         renderDiff();
         try {
-            const snap = await fetchServerSnapshot(dj, targetButtons);
-            if (state.serverDj !== dj) return false;
+            const snap = await fetchServerSnapshot(dj, targetButtons, null, false);
+            if (!snap || state.serverDj !== dj) return false;
             const prev = state.after || { records: new Map(), top50: new Map(), summary: {} };
             const records = new Map(prev.records);
             const top50 = new Map(prev.top50);
@@ -828,9 +634,7 @@
             snap.top50.forEach((v, k) => top50.set(k, v));
             Object.assign(summary, snap.summary);
             state.after = { records, top50, summary };
-            if (typeof global.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-                global.dispatchEvent(new CustomEvent('vmh:varchive-updated'));
-            }
+            VArchive.notifyUpdated();
             return true;
         } catch (e) {
             console.error('[Scan] after-upload fetch', e);
@@ -1629,7 +1433,7 @@
         }
         if (!state.helper) { st.className = 'auto-status warn'; st.textContent = '업로드는 도우미 프로그램이 대신 보냅니다 — ' + NO_HELPER; return; }
         if (!(state.helper.version >= HELPER_MIN_VERSION)) { st.className = 'auto-status warn'; st.textContent = '도우미 프로그램이 오래되었습니다 — 새로 받아 켜 주세요'; return; }
-        const base = helperBase;
+        const base = Helper.state.base;
         for (let i = 0; i < rows.length; i++) {
             if (state.uploadStopAsked) {
                 aborted = true;
@@ -1739,6 +1543,7 @@
         });
         if ($('scan-retry-btn')) $('scan-retry-btn').addEventListener('click', () => upload(true));
         $('scan-dj-input').addEventListener('change', () => {
+            VArchive.loadMyRecords(true);
             renderChecks(); renderProgress();
             if (state.server || state.serverDj !== opts.dj) {
                 state.server = null; state.serverDj = ''; state.before = null; state.after = null;
@@ -1781,5 +1586,5 @@
     // 브라우저가 로컬 접근 권한을 또 묻는다
     // helperHtml·onHelperClick·onHelper는 방장 봇 탭의 도우미 줄 (도우미 상태가 바뀌면 onHelper로 알린다)
     global.VMH.Scan = { state, readImages, readNow, helperCall, checkHelper,
-                        helperHtml, onHelperClick, onHelper: (cb) => helperListeners.push(cb) };
+                        helperHtml, onHelperClick, onHelper: (cb) => Helper.onChange(cb) };
 })(window);
