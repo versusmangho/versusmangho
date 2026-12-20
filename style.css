@@ -964,6 +964,24 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 .scan-exp-meta { text-align: right; }
 .scan-exp-date { font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 700; color: #cbd5e1; }
 .scan-exp-stats { font-size: 12px; color: #94a3b8; margin-top: 4px; font-weight: 600; }
+.scan-exp-kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 14px;
+}
+.scan-exp-kpi {
+  padding: 10px 14px; border-radius: 10px;
+  background: #131c31; border: 1px solid #1e293b;
+  border-top: 2px solid #38bdf8;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+.scan-exp-kpi.kpi-top { border-top-color: #a855f7; }
+.scan-exp-kpi.kpi-max { border-top-color: #f59e0b; }
+.scan-exp-kpi.kpi-new { border-top-color: #22c55e; }
+.scan-exp-kpi-label { font-size: 11px; font-weight: 700; color: #94a3b8; letter-spacing: 0.03em; }
+.scan-exp-kpi-val { font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 800; color: #f8fafc; }
+.scan-exp-kpi.kpi-top .scan-exp-kpi-val { color: #c084fc; }
+.scan-exp-kpi.kpi-max .scan-exp-kpi-val { color: #fbbf24; }
+.scan-exp-kpi.kpi-new .scan-exp-kpi-val { color: #4ade80; }
 .scan-exp-table { width: 100%; border-collapse: collapse; margin: 0; table-layout: auto; }
 .scan-exp-table th {
   text-align: left; padding: 8px 8px; font-size: 11px; font-weight: 700; color: #94a3b8;
@@ -1013,6 +1031,12 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 .scan-export-sheet.light .scan-exp-dj { color: #0f172a; }
 .scan-export-sheet.light .scan-exp-date { color: #334155; }
 .scan-export-sheet.light .scan-exp-stats { color: #475569; }
+.scan-export-sheet.light .scan-exp-kpi { background: #eef2f7; border-color: #cbd5e1; }
+.scan-export-sheet.light .scan-exp-kpi-label { color: #475569; }
+.scan-export-sheet.light .scan-exp-kpi-val { color: #0f172a; }
+.scan-export-sheet.light .scan-exp-kpi.kpi-top .scan-exp-kpi-val { color: #7e22ce; }
+.scan-export-sheet.light .scan-exp-kpi.kpi-max .scan-exp-kpi-val { color: #b45309; }
+.scan-export-sheet.light .scan-exp-kpi.kpi-new .scan-exp-kpi-val { color: #15803d; }
 .scan-export-sheet.light .scan-exp-table th { background: #e2e8f0; color: #475569; border-bottom-color: #cbd5e1; }
 .scan-export-sheet.light .scan-exp-table td { color: #182942; border-bottom-color: #e2e8f0; }
 .scan-export-sheet.light .scan-exp-table tbody tr:nth-child(even) td { background: #f1f5f9; }

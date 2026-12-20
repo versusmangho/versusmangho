@@ -1486,6 +1486,21 @@
                 '</tr>';
         }).join('');
 
+        const kpiItems = [
+            { label: '총 갱신', value: rows.length + '건', cls: 'kpi-total' },
+            colTop && topCount ? { label: 'TOP50', value: topCount + '건', cls: 'kpi-top' } : null,
+            maxCount ? { label: 'MAX COMBO', value: maxCount + '건', cls: 'kpi-max' } : null,
+            newCount ? { label: 'NEW', value: newCount + '건', cls: 'kpi-new' } : null
+        ].filter(Boolean);
+        const kpiHtml = '<div class="scan-exp-kpis">' +
+            kpiItems.map(k =>
+                '<div class="scan-exp-kpi ' + k.cls + '">' +
+                    '<div class="scan-exp-kpi-label">' + k.label + '</div>' +
+                    '<div class="scan-exp-kpi-val">' + k.value + '</div>' +
+                '</div>'
+            ).join('') +
+        '</div>';
+
         sheet.innerHTML =
             '<div class="scan-exp-head">' +
                 '<div>' +
@@ -1494,13 +1509,9 @@
                 '</div>' +
                 '<div class="scan-exp-meta">' +
                     '<div class="scan-exp-date">' + dateText + '</div>' +
-                    '<div class="scan-exp-stats">총 ' + rows.length + '건' +
-                        (colTop && topCount ? ' · TOP50 ' + topCount : '') +
-                        (maxCount ? ' · MAX ' + maxCount : '') +
-                        (newCount ? ' · NEW ' + newCount : '') +
-                    '</div>' +
                 '</div>' +
             '</div>' +
+            kpiHtml +
             summaryCompareHtml(rows, true) +
             '<table class="scan-exp-table">' +
                 '<thead><tr><th>#</th><th>곡</th><th>버튼</th><th>난이도</th>' +
