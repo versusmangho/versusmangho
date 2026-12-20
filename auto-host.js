@@ -43,7 +43,7 @@
         cmd: true,        // 로비 채팅 명령어 응답 (!순서·!정보·!곡·!티어·!추천·!레디·!명령어)
         text: '다음 순서: {목록}',
         textP2: '2픽은 봇입니다 — 다른 분을 골라주세요. 다음 순서: {목록}',
-        textAsk: '게임이 종료되었습니다. 제게 방장을 넘겨주십시오',
+        textAsk: '게임이 종료되었습니다. 제게 방장을 넘겨주십시오. 명령어는 !도움말 명령어로 볼 수 있습니다.',
         textSong: '{라운드} {곡} {패턴} {층수} {태그}',
         roomName: '버망호',   // 다시 만들 방 이름 (비우면 게임이 지어 주는 이름 그대로 둔다)
         roomPw: '{날짜}'      // 비밀번호 — {날짜}는 그날 날짜(MMDD)다. 비우면 잠그지 않는다
@@ -102,6 +102,7 @@
             if (raw) Object.assign(opts, JSON.parse(raw));
             for (const k of ['handoff', 'ready', 'ask', 'restart', 'focus']) delete opts[k];   // 예전에 끌 수 있던 것 — 이제 늘 켜져 있다
             if (typeof opts.textP2 === 'string' && opts.textP2.includes('{봇}')) opts.textP2 = opts.textP2.replace(/\{봇\}/g, '2');
+            if (opts.textAsk === '게임이 종료되었습니다. 제게 방장을 넘겨주십시오') opts.textAsk = DEFAULTS.textAsk;
         } catch { /* 사생활 보호 모드 등 — 기본값으로 */ }
     }
     function save() {
