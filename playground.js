@@ -229,12 +229,23 @@
     }
 
     /* 정답 1개 + 오답 4개 = 5지선다 문제 생성.
-       오답은 정답과 같은 버튼·비슷한 레벨(±3) SC 채보를 우선 선택해 변별력을 높인다. */
+       복수정답을 막기 위해 정답과 태그가 2개 이상 겹치는 채보는 오답에서 제외하고,
+       같은 버튼·비슷한 레벨(±3) SC 채보를 우선 선택한다. */
     function buildQuizQuestion(answer, allScPool, rng = Math.random) {
-        const sameBtn = allScPool.filter(c => c.button === answer.button && c.id !== answer.id);
+        const ansTags = new Set((answer.tags || []).map(t => t.text));
+        const noMultiAnswer = (c) => {
+            if (c.id === answer.id) return false;
+            let overlap = 0;
+            for (const t of (c.tags || [])) {
+                if (ansTags.has(t.text) && ++overlap >= 2) return false;
+            }
+            return true;
+        };
+        const safePool = allScPool.filter(noMultiAnswer);
+        const sameBtn = safePool.filter(c => c.button === answer.button);
         const nearLevel = shuffleArray(sameBtn.filter(c => Math.abs(c.level - answer.level) <= 3), rng);
         const otherLevel = shuffleArray(sameBtn.filter(c => Math.abs(c.level - answer.level) > 3), rng);
-        const otherBtn = shuffleArray(allScPool.filter(c => c.button !== answer.button && c.id !== answer.id), rng);
+        const otherBtn = shuffleArray(safePool.filter(c => c.button !== answer.button), rng);
 
         const picked = [answer];
         const usedSongIds = new Set([answer.id]);
@@ -591,8 +602,7 @@
             }
             const t0 = performance.now();
             const results = rankMatches(matchCanvas, refs, jacketState.sortMode);
-            const ms = (performance.now() - t0).toFixed(1);
-            setStatus(`전체 ${refs.length}곡 비교 완료 (${ms}ms) · 원본 ${jacketState.img.naturalWidth}×${jacketState.img.naturalHeight} → ${matchSide}×${matchSide} 정사각형 크롭`);
+            setStatus('');
             renderResults(results);
         }
 
@@ -756,7 +766,7 @@
                 return null;
             }
             const pool = buildTagQuizPool(selectedButtons());
-            if (poolInfoEl) poolInfoEl.textContent = `출제 풀: SC ${pool.eligible.length}채보 (태그 3개↑)`;
+            if (poolInfoEl) poolInfoEl.textContent = '';
             return pool;
         };
 
