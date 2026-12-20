@@ -5,8 +5,8 @@
    결과 카드 DOM 자체를 보관하므로 밴픽(플레이/밴) 표시와
    버튼/난이도 수정값까지 그대로 남는다. (새로고침하면 초기화) */
 const SHOT_HISTORY_MAX = 20;
-const shotHistory = { versus: [], general: [] };
-const shotIndex = { versus: -1, general: -1 };
+const shotHistory = { versus: [], general: [], freestyle: [] };
+const shotIndex = { versus: -1, general: -1, freestyle: -1 };
 
 function addShot(src, rows, hash, mode = currentMode) {
     const list = shotHistory[mode], entry = { src, rows, hash: hash || null };

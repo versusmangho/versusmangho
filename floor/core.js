@@ -18,6 +18,7 @@ const RATIO_GENERAL_X = 885 / BASE_W, RATIO_GENERAL_Y = 711 / BASE_H, RATIO_GENE
 const RATIO_FREESTYLE_X = 947 / BASE_W;   // 프리스타일(솔로) 선곡 목록 자켓 — y·w·h는 일망호와 동일
 
 let currentMode = 'versus';
+const isSoloMode = (mode = currentMode) => mode === 'general' || mode === 'freestyle';
 // 비동기 분석이 끝나기 전에 모드/공유가 바뀌면 이전 작업은 화면에 적용하지 않는다.
 let floorWorkVersion = 0;
 const floorWorkContext = () => ({ mode: currentMode, version: floorWorkVersion });
@@ -55,11 +56,11 @@ function toggleHelp(show) {
 }
 
 function setMode(mode) {
-    if (!['versus', 'general'].includes(mode) || mode === currentMode) return;
+    if (!['versus', 'general', 'freestyle'].includes(mode) || mode === currentMode) return;
     floorWorkVersion++;
     currentMode = mode;
     document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
-    document.getElementById(`mode-${mode}`).classList.add('active');
+    document.getElementById(`mode-${mode}`)?.classList.add('active');
     
     if (mode === 'versus') {
         resultList.classList.add('versus-grid');
@@ -69,8 +70,8 @@ function setMode(mode) {
         resultList.classList.add('space-y-4');
     }
 
-    document.getElementById('generalSearchContainer').classList.toggle('hidden', mode !== 'general');
-    // 연결은 모드와 상관없이 유지하고, 모드에 따라 보는 화면만 바뀐다 (버망호: 밴픽/라운드, 일망호: 방장 선곡)
+    document.getElementById('generalSearchContainer').classList.toggle('hidden', !isSoloMode(mode));
+    // 연결은 모드와 상관없이 유지하고, 모드에 따라 보는 화면만 바뀐다 (버망호: 밴픽/라운드, 일망호·프리스타일: 선곡)
     autoCap.genCandId = null;
     autoCap.modeSwitchKey = null;
     autoCap.modeSwitchCount = 0;
@@ -79,7 +80,7 @@ function setMode(mode) {
     const searchInput = document.getElementById('songSearchInput');
     if (searchInput) {
         searchInput.value = '';
-        if (mode === 'general' && VMH.Tabs?.active === 'floor') {
+        if (isSoloMode(mode) && VMH.Tabs?.active === 'floor') {
             requestAnimationFrame(() => searchInput.focus());
         }
     }

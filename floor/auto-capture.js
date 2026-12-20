@@ -38,7 +38,7 @@ function setAutoStatus(text, tone = 'idle') {
 
 function updateAutoCaptureUI() {
     const on = VMH.CaptureHub.receiving('floor');
-    const general = currentMode === 'general';
+    const general = isSoloMode();
     const modeSuffix = autoFloorMode ? ' · 모드 자동 전환' : '';
     if (!on && VMH.CaptureHub.isRunning()) setAutoStatus('화면 공유를 매칭 도우미에만 주는 중 — 옵션 탭에서 바꿀 수 있습니다');
     else if (!on) setAutoStatus('');
@@ -114,19 +114,20 @@ async function autoCaptureFrame(frame, W, H, info) {
     if (isProcessing || thumbRefs.length === 0) return;
     const work = floorWorkContext();
     try {
-        if (currentMode === 'general') { await generalAutoTick(frame, W, H); return; }
+        if (isSoloMode()) { await generalAutoTick(frame, W, H); return; }
 
         const { slots, okCount } = readVersusBanPick(frame, W, H);
         if (okCount < AUTO_MIN_CONFIDENT) {
             autoCap.pendingKey = null; autoCap.pendingCount = 0;
             if (await autoCaptureMatchScreen(frame, W, H)) { resetModeSwitchProbe(); return; }
             if (autoFloorMode && isGeneralRoomScreen(frame, W, H)) {
+                const targetMode = VMH.GeneralLobbyReading?.freestyle ? 'freestyle' : 'general';
                 const g = readGeneralJacket(frame, W, H);
                 if (g.confident) {
                     const gId = String(g.matches[0].id);
-                    if (advanceModeSwitchProbe('general:' + gId)) {
+                    if (advanceModeSwitchProbe(targetMode + ':' + gId)) {
                         resetModeSwitchProbe();
-                        setMode('general');
+                        setMode(targetMode);
                         await generalAutoTick(frame, W, H);
                         return;
                     }
@@ -164,7 +165,7 @@ async function autoCaptureFrame(frame, W, H, info) {
    자켓 시그니처가 확실히 맞으면 그 곡을 1위로 올린다 (BPM 글자·바를 뺀 부분만 보므로 더 정확).
    confident는 자동 인식이 '곡이 떠 있는 화면'인지 가를 때만 쓴다 — 붙여넣기는 항상 1위를 보여준다 */
 function readGeneralJacket(src, W, H, frameKey = null) {
-    const isFs = !!(VMH.GeneralLobby && VMH.GeneralLobby.isFreestyle && VMH.GeneralLobby.isFreestyle(src, W, H));
+    const isFs = currentMode === 'freestyle' || !!(VMH.GeneralLobby && VMH.GeneralLobby.isFreestyle && VMH.GeneralLobby.isFreestyle(src, W, H));
     const rx = isFs ? RATIO_FREESTYLE_X : RATIO_GENERAL_X;
     const x = rx * W, y = RATIO_GENERAL_Y * H, w = RATIO_GENERAL_W * W, h = RATIO_GENERAL_H * H;
     const sigRes = sigTable.length ? nearestSigWithShift(src, { x, y, w, h }, sigTable, frameKey) : null;
@@ -248,10 +249,19 @@ async function generalAutoTick(frame, W, H) {
         }
         autoCap.statusHold = 0;
         const reading = VMH.GeneralLobbyReading;
+        const waitLabel = currentMode === 'freestyle' ? '프리스타일 화면 대기' : '일망호 대기방 대기';
         if (reading.error) setAutoStatus('대기방 판별 자료를 읽지 못했습니다 — 페이지를 새로고침하세요', 'warn');
         else if (!reading.ready) setAutoStatus('일망호 대기방 판별 준비 중…', 'idle');
-        else setAutoStatus(`● 자동 인식 중 — 일망호 대기방 대기${autoAreaNote()}`, 'live');
+        else setAutoStatus(`● 자동 인식 중 — ${waitLabel}${autoAreaNote()}`, 'live');
         return;
+    }
+    if (autoFloorMode) {
+        const wantMode = VMH.GeneralLobbyReading?.freestyle ? 'freestyle' : 'general';
+        if (wantMode !== currentMode) {
+            setMode(wantMode);
+            await generalAutoTick(frame, W, H);
+            return;
+        }
     }
     resetModeSwitchProbe();
     const now = Date.now(), g = readGeneralJacket(frame, W, H, 'gen:0');
@@ -266,7 +276,7 @@ async function generalAutoTick(frame, W, H) {
     if (held < GENERAL_HOLD_MS) { autoCap.statusHold = 0; setAutoStatus(`● 선곡 확인 중 — ${name} (${(held / 1000).toFixed(1)}초)`, 'live'); return; }
 
     const img = await frameToImage(frame, W, H);
-    if (!floorWorkCurrent(work) || currentMode !== 'general' || isProcessing || !VMH.CaptureHub.receiving('floor')) { URL.revokeObjectURL(img.src); return; }
+    if (!floorWorkCurrent(work) || !isSoloMode() || isProcessing || !VMH.CaptureHub.receiving('floor')) { URL.revokeObjectURL(img.src); return; }
     autoCap.genShownId = id;
     analyzeScreenshot(img, true);
     setAutoStatus(`● 곡 인식됨: ${name} (${new Date().toLocaleTimeString('ko-KR')})`, 'hit');

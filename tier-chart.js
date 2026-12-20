@@ -2,10 +2,10 @@
    패드(NM·HD·MX)와 스시(SC)는 난이도 체계가 달라서 같은 자로 재야 비교가 된다.
    버망호 환산 기준: 패드 12 = 스시 2, 13 = 4, 14 = 6, 15 = 8. */
 const TIER_DIFFICULTY = [
-  { tier: "GRAND MASTER", div: "",   pad: null,      sc: [10, 15] },
-  { tier: "MASTER",       div: "",   pad: null,      sc: [8, 15] },
+  { tier: "GRAND MASTER", div: "",   pad: null,      sc: [10, 15], hard: true },
+  { tier: "MASTER",       div: "",   pad: null,      sc: [8, 15],  hard: true },
 
-  { tier: "DIAMOND",      div: "I",  pad: null,      sc: [8, 15] },
+  { tier: "DIAMOND",      div: "I",  pad: null,      sc: [8, 15],  hard: true },
   { tier: "DIAMOND",      div: "II", pad: [15, 15],  sc: [8, 15] },
   { tier: "DIAMOND",      div: "III",pad: [15, 15],  sc: [8, 15] },
   { tier: "DIAMOND",      div: "IV", pad: [15, 15],  sc: [6, 11] },
@@ -79,8 +79,10 @@ function tierBarHtml(kind, label, range) {
 
 function tierRowHtml(x, idx) {
   const name = x.div ? `${x.tier} ${x.div}` : x.tier;
-  return `<div class="tier-row tier-entry" data-tier="${escapeHtml(x.tier)}" data-tier-idx="${idx}" role="button" tabindex="0" title="클릭하면 복사됩니다">` +
-           `<div class="tier-name"><span>${escapeHtml(name)}</span></div>` +
+  const hardCls = x.hard ? ' is-hard' : '';
+  const hardBadge = x.hard ? '<span class="tier-hard-badge">HARD JUDGEMENT</span>' : '';
+  return `<div class="tier-row tier-entry${hardCls}" data-tier="${escapeHtml(x.tier)}" data-tier-idx="${idx}" role="button" tabindex="0" title="클릭하면 복사됩니다">` +
+           `<div class="tier-name"><span>${escapeHtml(name)}</span>${hardBadge}</div>` +
            `<div class="tier-bars">${tierBarHtml('pad', '패드', x.pad)}${tierBarHtml('sc', '스시', x.sc)}</div>` +
          `</div>`;
 }

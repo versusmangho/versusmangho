@@ -47,14 +47,14 @@ function refreshFloorTagViews() {
         const tC = row.querySelector('.tags-container'), bS = row.querySelector('.btn-select'), dS = row.querySelector('.diff-select');
         if (tC && bS && dS) tC.innerHTML = getSongTagsHtml(row.getAttribute('data-title-id'), bS.value, dS.value, 'justify-center');
     }));
-    shotHistory.general.forEach(entry => entry.rows.forEach(row => {
+    ['general', 'freestyle'].forEach(m => shotHistory[m].forEach(entry => entry.rows.forEach(row => {
         const tId = row.getAttribute('data-title-id');
         row.querySelectorAll('.grid-cell[data-btn]').forEach(cell => {
             cell.querySelector('.cell-tags')?.remove();
             const html = generalCellTagsHtml(tId, cell.dataset.btn, cell.dataset.diff);
             if (html) cell.insertAdjacentHTML('beforeend', html);
         });
-    }));
+    })));
     if (window.VMH?.Popup?.update) window.VMH.Popup.update();
 }
 function refreshMemoViews() { refreshFloorTagViews(); }

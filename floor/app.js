@@ -32,34 +32,61 @@ function binarizeDifficulty(canvas) {
     return newCanvas;
 }
 
+function rejectNotDjmaxShot(img, msg) {
+    if (img && img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+    resultList.innerHTML = `<div class="col-span-full text-center py-10 px-6 rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/5 text-amber-300 text-sm font-semibold">${escapeHtml(msg)}</div>`;
+    const sc = document.getElementById('screenshotContainer'), dz = document.getElementById('dropZone');
+    if (sc) sc.style.display = 'none';
+    if (dz) dz.style.display = 'block';
+    updateShotNav();
+}
+
 async function processImage(img, hash) {
     const context = floorWorkContext();
     window.lastProcessedImg = img; statusLogs = []; resultList.innerHTML = '';
     const W = img.width, H = img.height, rows = [];
     if (currentMode === 'versus') {
+        const scanned = [];
+        let okCount = 0;
         for (let i = 0; i < 5; i++) {
-            const row = createLoadingRow(i + 1); resultList.appendChild(row); rows.push(row);
             const { x, y, w: tw, h: th } = versusSlotRect(i, W, H), by = (RATIO_Y_START + RATIO_THUMB_H) * H, bh = RATIO_BAR_H * H;
             const sigRes = sigTable.length ? nearestSigWithShift(img, { x, y, w: tw, h: th }, sigTable) : null;
             const sr = sigRes ? sigRes.rect : { x, y, w: tw, h: th };
             const slotSig = sigRes ? sigRes.sig : jacketSig(img, sr.x, sr.y, sr.w, sr.h);
             const thumb = cropToCanvas(img, sr.x, sr.y, sr.w, sr.h), ah = aHashFromCanvas(thumb), dh = dHashFromCanvas(thumb), color = getColorGridFromCanvas(thumb);
-            row.matches = getSortedMatches(ah, dh, color, slotSig);
+            const matches = getSortedMatches(ah, dh, color, slotSig);
             if (sigRes) {
-                const idx = row.matches.findIndex(m => String(m.id) === String(sigRes.hit.item.id));
-                if (idx > 0) row.matches.unshift(...row.matches.splice(idx, 1));
+                const idx = matches.findIndex(m => String(m.id) === String(sigRes.hit.item.id));
+                if (idx > 0) matches.unshift(...matches.splice(idx, 1));
             }
+            const conf = !!sigRes || (matches.length > 1 && matches[0].score <= AUTO_MAX_SCORE && (matches[1].score - matches[0].score) >= AUTO_MIN_GAP);
+            if (conf) okCount++;
+            scanned.push({ matches, slotSig, bar: barFeatures(img, x, by, tw, bh) });
+        }
+        if (okCount === 0) {
+            rejectNotDjmaxShot(img, 'DJMAX 밴픽 스크린샷이 아닌 것 같습니다. (일망호·프리스타일 화면이라면 상단 모드를 전환해 주세요)');
+            return;
+        }
+        for (let i = 0; i < 5; i++) {
+            const row = createLoadingRow(i + 1); resultList.appendChild(row); rows.push(row);
+            row.matches = scanned[i].matches;
             row.matchIndex = 0;
-            row.jacketSig = slotSig; // 라운드/결과 화면에서 이 곡을 찾을 때 쓰는 기준
-            Object.assign(row, barFeatures(img, x, by, tw, bh));
+            row.jacketSig = scanned[i].slotSig; // 라운드/결과 화면에서 이 곡을 찾을 때 쓰는 기준
+            Object.assign(row, scanned[i].bar);
             row.ready = displayMatch(row, 0, context);
         }
         await Promise.all(rows.map(row => row.ready));
     } else {
+        const g = readGeneralJacket(img, W, H);
+        const roomOk = typeof isGeneralRoomScreen === 'function' && isGeneralRoomScreen(img, W, H);
+        if (!g.confident && !roomOk) {
+            rejectNotDjmaxShot(img, 'DJMAX 선곡 스크린샷이 아닌 것 같습니다. (화면 전체 16:9 스크린샷을 넣어주세요)');
+            return;
+        }
         const row = createLoadingRow(1); resultList.appendChild(row); rows.push(row);
-        const { matches } = readGeneralJacket(img, W, H), best = matches[0], data = await ensureSongData(best.id);
+        const best = g.matches[0], data = await ensureSongData(best.id);
         if (!floorWorkCurrent(context)) { URL.revokeObjectURL(img.src); return; }
-        row.matches = matches; row.matchIndex = 0; updateGeneralRow(row, data, best.id);
+        row.matches = g.matches; row.matchIndex = 0; updateGeneralRow(row, data, best.id);
     }
     if (!floorWorkCurrent(context)) { URL.revokeObjectURL(img.src); return; }
     addShot(img.src, rows, hash, context.mode);
@@ -533,7 +560,7 @@ async function handleRecheck(btn) {
     const prevText = btn.textContent;
     btn.disabled = true; btn.textContent = '조회 중…';
     try {
-        if (currentMode === 'general') {
+        if (isSoloMode()) {
             const context = floorWorkContext(), request = r.renderRequest = (r.renderRequest || 0) + 1;
             const m = r.matches[r.matchIndex], d = await ensureSongData(m.id);
             if (floorWorkCurrent(context) && r.renderRequest === request) updateGeneralRow(r, d, m.id);
@@ -566,7 +593,7 @@ function createLoadingRow() {
 function clearRoundIfNotPlayed(r) { if (!r.classList.contains('played') && r.dataset.round) { delete r.dataset.round; renderRoundBadge(r); } }
 resultList.addEventListener('click', (e) => { if (currentMode !== 'versus') return; const r = e.target.closest('.track-row'); if (r && !e.target.closest('select') && !e.target.closest('button')) { r.classList.toggle('played'); r.classList.remove('banned'); clearRoundIfNotPlayed(r); } });
 // 일망호 표에서는 우클릭이 밴 대신 그 패턴의 메모(자작 태그) 편집
-resultList.addEventListener('contextmenu', (e) => { if (currentMode !== 'general') return; const cell = e.target.closest('.grid-cell[data-btn]'); if (cell) { e.preventDefault(); openMemoFromCell(cell); } });
+resultList.addEventListener('contextmenu', (e) => { if (!isSoloMode()) return; const cell = e.target.closest('.grid-cell[data-btn]'); if (cell) { e.preventDefault(); openMemoFromCell(cell); } });
 resultList.addEventListener('contextmenu', (e) => { if (currentMode !== 'versus') return; const r = e.target.closest('.track-row'); if (r && !e.target.closest('select') && !e.target.closest('button')) { e.preventDefault(); r.classList.toggle('banned'); r.classList.remove('played'); clearRoundIfNotPlayed(r); } });
 document.getElementById('screenshotPreview').addEventListener('click', function() { this.classList.toggle('expanded'); });
 // 페이지가 매칭 화면과 합쳐져 있어 window.onload를 독점하면 안 된다
@@ -605,7 +632,7 @@ VMH.Floor = {
    자켓 주소와 층수 칸 색도 카드에 있는 것을 그대로 쓴다(자켓은 로페봇으로 물러난 뒤의 주소).
    일망호 모드에서는 가장 최근에 읽은 곡의 층수 표만 혼자 띄운다(solo — 매칭 순서는 빠진다). */
 VMH.Popup.addSection('songs', () => {
-    if (currentMode === 'general') return popupGeneralChart();
+    if (isSoloMode()) return popupGeneralChart();
     const entry = shotHistory.versus[shotHistory.versus.length - 1];
     const rows = entry ? entry.rows.filter(r => r.getAttribute('data-title-id')) : [];
     if (!rows.length) return '';
@@ -621,12 +648,13 @@ VMH.Popup.addSection('songs', () => {
              + `<span class="floor" style="background:${bg}">${circledLevel(r.dataset.level)} ${escapeHtml(r.dataset.floorName || '')}</span>`
              + tagHtml + `</div>`;
     }).join('')}</div></div>`;
-}, { solo: () => currentMode === 'general' });
+}, { solo: () => isSoloMode() });
 
-/* 일망호 표(4B~8B × NM~SC) — 칸마다 왼쪽 위에 레벨+층수, 옆→아래로 태그 목록. 색은 본 화면의 표와 같다. 자켓은 뺀다.
+/* 일망호·프리스타일 표(4B~8B × NM~SC) — 칸마다 왼쪽 위에 레벨+층수, 옆→아래로 태그 목록. 색은 본 화면의 표와 같다. 자켓은 뺀다.
    태그는 공용 렌더러(renderPatternTags)로 내 기록 → 내 메모 → V-ARCHIVE → 로페봇 순으로 그린다 */
 function popupGeneralChart() {
-    const entry = shotHistory.general[shotHistory.general.length - 1];
+    const list = shotHistory[currentMode] || shotHistory.general;
+    const entry = list[list.length - 1];
     const tId = entry?.rows.find(r => r.getAttribute('data-title-id'))?.getAttribute('data-title-id');
     const data = tId ? getSongDataSync(tId) : null;
     if (!data?.success) return `<div class="sec chart"><h2>층수 표</h2><p class="empty">${tId ? '이 곡은 층수 정보가 없습니다' : '방장이 곡을 고르면 여기에 층수 표가 뜹니다'}</p></div>`;
