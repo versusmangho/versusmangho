@@ -436,7 +436,6 @@
         const subtabs = document.querySelectorAll('[data-pg-mode]');
         const panelJacket = document.getElementById('pg-panel-jacket');
         const panelQuiz = document.getElementById('pg-panel-tagquiz');
-        const sortWrap = document.getElementById('pg-jacket-sort-wrap');
 
         function setPgMode(mode) {
             quizState.activeMode = mode === 'tagquiz' ? 'tagquiz' : 'jacket';
@@ -447,7 +446,6 @@
             });
             if (panelJacket) panelJacket.hidden = quizState.activeMode !== 'jacket';
             if (panelQuiz) panelQuiz.hidden = quizState.activeMode !== 'tagquiz';
-            if (sortWrap) sortWrap.hidden = quizState.activeMode !== 'jacket';
             if (quizState.activeMode === 'tagquiz') refreshQuizPoolInfo();
         }
         subtabs.forEach(btn => btn.addEventListener('click', () => setPgMode(btn.dataset.pgMode)));
@@ -727,14 +725,6 @@
             zoomVal.textContent = '1.00×';
             runMatch();
         });
-
-        document.querySelectorAll('input[name="pg-sort"]').forEach(radio => {
-            radio.addEventListener('change', () => {
-                if (!radio.checked) return;
-                jacketState.sortMode = radio.value === 'hamming' ? 'hamming' : 'combo';
-                if (jacketState.img) runMatch();
-            });
-        });
     }
 
     let refreshQuizPoolInfo = () => {};
@@ -828,7 +818,6 @@
                                     <div class="pg-quiz-hist-title">${i + 1}. ${escapeText(h.answer.name)}${!h.correct && h.picked ? ` <span style="color:#f87171;font-weight:500;">(선택: ${escapeText(h.picked.name)})</span>` : ''}</div>
                                     <div class="pg-quiz-hist-tags">${escapeText(tagsText)}</div>
                                 </div>
-                                <button type="button" class="secondary pg-q-floor" data-song-id="${escapeText(h.answer.id)}" style="padding:4px 8px;font-size:11px;">층수</button>
                             </div>`;
                         }).join('')}
                     </div>
@@ -837,7 +826,6 @@
             stageEl.querySelector('.pg-q-restart')?.addEventListener('click', startQuiz);
             stageEl.querySelector('.pg-q-export-copy')?.addEventListener('click', () => handleQuizExport('copy'));
             stageEl.querySelector('.pg-q-export-save')?.addEventListener('click', () => handleQuizExport('download'));
-            stageEl.querySelectorAll('.pg-q-floor').forEach(b => b.addEventListener('click', () => openInFloor(b.dataset.songId)));
         }
 
         function renderQuestion() {
@@ -898,10 +886,9 @@
                         <span class="pg-quiz-feedback ${quizState.answered ? (quizState.lastCorrect ? 'ok' : 'no') : ''}">
                             ${quizState.answered
                                 ? (quizState.lastCorrect ? '정답입니다!' : `오답! 정답은 「${escapeText(ans.name)}」 (${escapeText(ans.button)} SC ${ans.level || '?'})`)
-                                : '단축키: 1~5 선택'}
+                                : ''}
                         </span>
                         <div class="pg-hero-actions" style="margin-top:0;">
-                            ${quizState.answered ? `<button type="button" class="secondary pg-q-open-ans">층수 보기</button>` : ''}
                             ${quizState.answered ? `<button type="button" class="primary pg-q-next">${isLast ? '결과 보기' : '다음 문제 →'}</button>` : ''}
                         </div>
                     </div>
@@ -916,7 +903,6 @@
             stageEl.querySelectorAll('.pg-choice').forEach(btn => {
                 btn.addEventListener('click', () => answerChoice(parseInt(btn.dataset.choiceIdx, 10)));
             });
-            stageEl.querySelector('.pg-q-open-ans')?.addEventListener('click', () => openInFloor(ans.id));
             stageEl.querySelector('.pg-q-next')?.addEventListener('click', nextQuestion);
         }
 

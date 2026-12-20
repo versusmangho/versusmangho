@@ -1622,7 +1622,7 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; font-weight: 700; }
 
 .pg-choices { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .pg-choice {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 64px; padding: 10px 14px;
   border-radius: 12px; border: 1px solid var(--border-strong); background: var(--bg-card);
   color: var(--text-primary); cursor: pointer; text-align: left;
   transition: border-color .15s, background .15s, transform .1s;
