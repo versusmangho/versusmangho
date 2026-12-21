@@ -19,8 +19,8 @@
   <link rel="stylesheet" href="styles/tier.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/scan.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/bot.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261221-r2" />
-  <link rel="stylesheet" href="styles/themes.css?v=20261221-r2" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261221-r3" />
+  <link rel="stylesheet" href="styles/themes.css?v=20261221-r3" />
 </head>
 
 <body>
@@ -523,12 +523,12 @@
           </div>
         </div>
         <div class="pg-pt-field">
-          <label class="pg-quiz-label" for="pg-pt-sample">동티어 표본</label>
-          <select id="pg-pt-sample">
-            <option value="15">15명 (빠름)</option>
-            <option value="25" selected>25명 (권장)</option>
-            <option value="40">40명 (정밀)</option>
-          </select>
+          <span class="pg-quiz-label">동티어 표본</span>
+          <div class="seg pg-pt-sample-seg" role="radiogroup" aria-label="동티어 표본 수">
+            <label><input type="radio" name="pg-pt-sample" value="15" /><span>15명</span></label>
+            <label><input type="radio" name="pg-pt-sample" value="25" checked /><span>25명</span></label>
+            <label><input type="radio" name="pg-pt-sample" value="40" /><span>40명</span></label>
+          </div>
         </div>
         <div class="pg-pt-actions">
           <label class="pg-pt-check" title="캐시된 동티어 표본을 무시하고 새로 불러옵니다">
@@ -929,7 +929,7 @@
 <script src="playground/jacket-match.js?v=20261220-r8"></script>
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
 <script src="playground/perceived-tier-calc.js?v=20261221-r2"></script>
-<script src="playground/perceived-tier.js?v=20261221-r2"></script>
+<script src="playground/perceived-tier.js?v=20261221-r3"></script>
 <script src="playground/app.js?v=20261221-r1"></script>
 </body>
 </html>

@@ -205,7 +205,7 @@
 
         const djInput = document.getElementById('pg-pt-dj');
         const btnChips = panel.querySelectorAll('[data-pt-btn]');
-        const sampleSelect = document.getElementById('pg-pt-sample');
+        const sampleRadios = panel.querySelectorAll('input[name="pg-pt-sample"]');
         const runBtn = document.getElementById('pg-pt-run');
         const cancelBtn = document.getElementById('pg-pt-cancel');
         const forceRefreshChk = document.getElementById('pg-pt-force');
@@ -263,7 +263,7 @@
             if (runBtn) runBtn.disabled = on;
             if (cancelBtn) cancelBtn.hidden = !on;
             if (djInput) djInput.disabled = on;
-            if (sampleSelect) sampleSelect.disabled = on;
+            sampleRadios.forEach(r => { r.disabled = on; });
             btnChips.forEach(b => { b.disabled = on; });
             if (!on) setProgress(null, '');
         }
@@ -296,7 +296,8 @@
             const token = ++state.runToken;
             const shouldAbort = () => token !== state.runToken;
             const button = state.button;
-            const sampleSize = Number(sampleSelect?.value) || Calc.DEFAULT_SAMPLE_SIZE;
+            const checkedSample = Array.from(sampleRadios).find(r => r.checked);
+            const sampleSize = Number(checkedSample?.value) || Calc.DEFAULT_SAMPLE_SIZE;
             const forceRefresh = !!(forceRefreshChk && forceRefreshChk.checked);
 
             setRunning(true);
