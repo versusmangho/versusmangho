@@ -158,10 +158,9 @@
 :root[data-theme="light"] .pg-pt-tag-chip.pos { background: #dcfce7; color: #166534; border-color: #86efac; }
 :root[data-theme="light"] .pg-pt-tag-chip.neg { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
 :root[data-theme="light"] .pg-pt-active-tag { background: #dbeafe; color: #1d4ed8; }
-:root[data-theme="light"] .pg-pt-toolbar select {
-  background-color: #ffffff; color: #0f172a; color-scheme: light; border-color: var(--border-strong);
-}
-:root[data-theme="light"] .pg-pt-toolbar select option { background: #ffffff; color: #0f172a; }
+:root[data-theme="light"] .pg-pt-dual-track { background: rgba(15, 23, 42, .16); }
+:root[data-theme="light"] .pg-pt-dual-slider input[type="range"]::-webkit-slider-thumb { background: #ffffff; border-color: var(--accent-blue); }
+:root[data-theme="light"] .pg-pt-dual-slider input[type="range"]::-moz-range-thumb { background: #ffffff; border-color: var(--accent-blue); }
 :root[data-theme="light"] .pg-pt-modal-card { background: #ffffff; }
 :root[data-theme="light"] .pg-pt-detail-sub,
 :root[data-theme="light"] .pg-pt-dist-nums span,

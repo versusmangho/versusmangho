@@ -7,7 +7,7 @@
     global.VMH.Playground = global.VMH.Playground || {};
 
     const PAT_SHORT = { NORMAL: 'NM', HARD: 'HD', MAXIMUM: 'MX', SC: 'SC', NM: 'NM', HD: 'HD', MX: 'MX' };
-    const DEFAULT_SAMPLE_SIZE = 25;
+    const DEFAULT_SAMPLE_SIZE = 100;
     const DEFAULT_MIN_PEERS = 5;
     const MIN_SIGMA = 0.25;
     const MAX_FLOOR_SHIFT = 6; // ±2.0 full floors (0.1 단위 3칸 = 1층)
@@ -42,7 +42,7 @@
     /* 내 티어 점수(targetRating) 주변의 동티어 표본 유저를 선별한다.
        가까운 후보군(2.5배수)을 먼저 추린 뒤 기록 수(count)가 많은 유저를 우선해 곡 커버리지를 높인다. */
     function selectPeerUsers(userList, targetRating, opts = {}) {
-        const sampleSize = clamp(Math.round(Number(opts.sampleSize) || DEFAULT_SAMPLE_SIZE), 5, 60);
+        const sampleSize = clamp(Math.round(Number(opts.sampleSize) || DEFAULT_SAMPLE_SIZE), 5, 300);
         const myRecordCount = Number.isFinite(Number(opts.myRecordCount)) ? Number(opts.myRecordCount) : null;
         const valid = (Array.isArray(userList) ? userList : [])
             .filter(u => u && u.userKey && Number.isFinite(Number(u.rating)) && Number(u.rating) > 0)
@@ -192,23 +192,95 @@
         return { band, shiftSteps };
     }
 
-    function computePercentile(sortedScores, value) {
-        const n = sortedScores.length;
-        if (!n) return 50;
-        let less = 0, equal = 0;
-        for (let i = 0; i < n; i++) {
-            if (sortedScores[i] < value - 1e-6) less++;
-            else if (Math.abs(sortedScores[i] - value) <= 1e-6) equal++;
+    function computePercentile(sortedScores, value, summary) {
+        if (Array.isArray(sortedScores) && sortedScores.length) {
+            const n = sortedScores.length;
+            let less = 0, equal = 0;
+            for (let i = 0; i < n; i++) {
+                if (sortedScores[i] < value - 1e-6) less++;
+                else if (Math.abs(sortedScores[i] - value) <= 1e-6) equal++;
+            }
+            return ((less + equal * 0.5) / n) * 100;
         }
-        return ((less + equal * 0.5) / n) * 100;
+        // 로컬 캐시 복원본(5분위 요약만 저장)의 구간 선형 보간 백분위
+        if (!summary) return 50;
+        const pts = [
+            [summary.min, 0],
+            [summary.q25, 25],
+            [summary.median, 50],
+            [summary.q75, 75],
+            [summary.max, 100]
+        ];
+        if (value <= pts[0][0]) return 0;
+        if (value >= pts[4][0]) return 100;
+        for (let i = 0; i < 4; i++) {
+            const [x0, y0] = pts[i];
+            const [x1, y1] = pts[i + 1];
+            if (value <= x1) {
+                if (x1 - x0 <= 1e-6) return (y0 + y1) * 0.5;
+                return y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
+            }
+        }
+        return 50;
+    }
+
+    function roundN(v, digits) {
+        const p = Math.pow(10, digits);
+        return Math.round(v * p) / p;
+    }
+
+    /* LocalStorage 용량 절약을 위해 패턴당 [count, min, q25, median, q75, max, mcRate] 7개 숫자로 직렬화한다. */
+    function packPeerStats(peerStatsMap) {
+        const out = {};
+        if (!(peerStatsMap instanceof Map)) return out;
+        for (const [key, s] of peerStatsMap.entries()) {
+            if (!s || !s.count) continue;
+            out[key] = [
+                s.count,
+                roundN(s.min, 2),
+                roundN(s.q25, 2),
+                roundN(s.median, 2),
+                roundN(s.q75, 2),
+                roundN(s.max, 2),
+                roundN(s.mcRate || 0, 3)
+            ];
+        }
+        return out;
+    }
+
+    function unpackPeerStats(packed) {
+        const out = new Map();
+        if (!packed || typeof packed !== 'object') return out;
+        for (const key of Object.keys(packed)) {
+            const arr = packed[key];
+            if (!Array.isArray(arr) || arr.length < 7) continue;
+            const [count, min, q25, median, q75, max, mcRate] = arr.map(Number);
+            if (!Number.isFinite(count) || count <= 0 || !Number.isFinite(median)) continue;
+            out.set(key, {
+                count,
+                scores: null,
+                min,
+                q25,
+                median,
+                q75,
+                max,
+                mean: median,
+                iqr: Math.max(0, q75 - q25),
+                mcRate: clamp(Number.isFinite(mcRate) ? mcRate : 0, 0, 1),
+                mc99Rate: 0,
+                ppRate: 0
+            });
+        }
+        return out;
     }
 
     /* 내 기록과 동티어 표본 집계를 비교해 곡별 체감 서열 항목을 생성한다. */
     function analyzePerceivedTiers(myRecords, peerStatsMap, floorsList, opts = {}) {
-        const minPeers = clamp(Math.round(Number(opts.minPeers) || DEFAULT_MIN_PEERS), 1, 50);
+        const minPeers = clamp(Math.round(Number(opts.minPeers) || DEFAULT_MIN_PEERS), 1, 100);
         const button = Number(opts.button) || 6;
         const onlyPattern = opts.onlyPattern ? normPat(opts.onlyPattern) : '';
         const minLevel = Number.isFinite(Number(opts.minLevel)) ? Number(opts.minLevel) : 0;
+        const onlyFloored = !!opts.onlyFloored;
         const floors = Array.isArray(floorsList)
             ? floorsList.filter(f => f && Number.isFinite(Number(f.floor))).slice().sort((a, b) => a.floor - b.floor)
             : [];
@@ -227,11 +299,13 @@
             if (onlyPattern && pat !== onlyPattern) continue;
             if (minLevel > 0 && level < minLevel) continue;
 
+            const floor = (r.floor !== null && r.floor !== undefined && Number.isFinite(Number(r.floor))) ? Number(r.floor) : null;
+            const floorName = r.floorName ? String(r.floorName) : (floor !== null ? String(floor) : '');
+            if (onlyFloored && (floor === null || !floorName)) continue;
+
             const key = `${title}|${pat}`;
             const peer = peerStatsMap instanceof Map ? peerStatsMap.get(key) : peerStatsMap?.[key];
             const maxCombo = r.maxCombo === true || r.maxCombo === 1 || r.maxCombo === '1';
-            const floor = (r.floor !== null && r.floor !== undefined && Number.isFinite(Number(r.floor))) ? Number(r.floor) : null;
-            const floorName = r.floorName ? String(r.floorName) : (floor !== null ? String(floor) : '');
 
             const baseItem = {
                 key,
@@ -271,7 +345,7 @@
             else if (maxCombo && peer.mcRate <= 0.25 && delta >= -0.1) mcAdj = 0.25;
 
             const z = clamp((delta / sigma) + mcAdj, -5, 5);
-            const percentile = computePercentile(peer.scores, score);
+            const percentile = computePercentile(peer.scores, score, peer);
             const { band, shiftSteps } = classifyPerceived(z);
 
             let officialFloorIdx = floor !== null && floorIndexMap.has(floor) ? floorIndexMap.get(floor) : -1;
@@ -393,6 +467,8 @@
         quantile,
         selectPeerUsers,
         aggregatePeerStats,
+        packPeerStats,
+        unpackPeerStats,
         classifyPerceived,
         computePercentile,
         analyzePerceivedTiers,
