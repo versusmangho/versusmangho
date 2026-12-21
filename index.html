@@ -19,8 +19,8 @@
   <link rel="stylesheet" href="styles/tier.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/scan.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/bot.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/themes.css?v=20261220-r8" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261221-r1" />
+  <link rel="stylesheet" href="styles/themes.css?v=20261221-r1" />
 </head>
 
 <body>
@@ -419,6 +419,7 @@
 <!-- ── 놀이터 탭 ─────────────────
      1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
      2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
+     3) 내 체감 서열표: 동티어 최근 활동 유저 표본과 비교해 불렙/물렙·체감 층수·태그 성향 분석
      결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground/*.js. -->
 <div data-tab-panel="playground" hidden>
 <main>
@@ -427,6 +428,7 @@
       <div class="pg-subtabs" role="tablist" aria-label="놀이터 기능 선택">
         <button type="button" class="pg-subtab active" data-pg-mode="jacket" role="tab" aria-selected="true">🖼️ 닮은 자켓 찾기</button>
         <button type="button" class="pg-subtab" data-pg-mode="tagquiz" role="tab" aria-selected="false">🏷️ 태그 채보 맞추기</button>
+        <button type="button" class="pg-subtab" data-pg-mode="perceived" role="tab" aria-selected="false">📊 내 체감 서열표</button>
       </div>
     </div>
 
@@ -502,6 +504,55 @@
 
       <p id="pg-quiz-status" class="pg-status" role="status"></p>
       <div id="pg-quiz-stage" class="pg-quiz-stage"></div>
+    </div>
+
+    <!-- ── 서브 3: 내 체감 서열표 (동티어 최근 활동 유저 표본 비교) ── -->
+    <div id="pg-panel-perceived" hidden>
+      <div class="pg-pt-bar">
+        <div class="pg-pt-field pg-pt-field-dj">
+          <label class="pg-quiz-label" for="pg-pt-dj">V-ARCHIVE DJ 이름</label>
+          <input type="text" id="pg-pt-dj" placeholder="닉네임 입력" autocomplete="off" />
+        </div>
+        <div class="pg-pt-field">
+          <span class="pg-quiz-label">버튼</span>
+          <div class="pg-btn-toggles" role="group" aria-label="분석 버튼 선택">
+            <button type="button" class="pg-btn-chip" data-pt-btn="4" data-qbtn="4B" aria-pressed="false">4B</button>
+            <button type="button" class="pg-btn-chip" data-pt-btn="5" data-qbtn="5B" aria-pressed="false">5B</button>
+            <button type="button" class="pg-btn-chip active" data-pt-btn="6" data-qbtn="6B" aria-pressed="true">6B</button>
+            <button type="button" class="pg-btn-chip" data-pt-btn="8" data-qbtn="8B" aria-pressed="false">8B</button>
+          </div>
+        </div>
+        <div class="pg-pt-field">
+          <label class="pg-quiz-label" for="pg-pt-sample">동티어 표본</label>
+          <select id="pg-pt-sample">
+            <option value="15">15명 (빠름)</option>
+            <option value="25" selected>25명 (권장)</option>
+            <option value="40">40명 (정밀)</option>
+          </select>
+        </div>
+        <div class="pg-pt-actions">
+          <label class="pg-pt-check" title="캐시된 동티어 표본을 무시하고 새로 불러옵니다">
+            <input type="checkbox" id="pg-pt-force" /><span>표본 새로고침</span>
+          </label>
+          <button id="pg-pt-run" class="primary" type="button">분석 시작</button>
+          <button id="pg-pt-cancel" class="danger" type="button" hidden>중단</button>
+        </div>
+      </div>
+
+      <div id="pg-pt-progress-wrap" class="pg-pt-progress-wrap" hidden>
+        <div class="pg-bar"><div id="pg-pt-progress-fill" class="pg-bar-fill" style="width:0%"></div></div>
+        <p id="pg-pt-progress-text" class="pg-pt-progress-text"></p>
+      </div>
+
+      <p id="pg-pt-status" class="pg-status" role="status" aria-live="polite"></p>
+      <div id="pg-pt-stage" class="pg-pt-stage"></div>
+
+      <div id="pg-pt-modal" class="pg-pt-modal" role="dialog" aria-modal="true" aria-label="채보 체감 상세" hidden>
+        <div class="pg-pt-modal-card">
+          <button type="button" id="pg-pt-modal-close" class="secondary pg-pt-modal-close" aria-label="닫기">✕</button>
+          <div id="pg-pt-modal-body"></div>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -639,6 +690,7 @@
       <button data-help-go="help-memo">패턴 메모</button>
       <button data-help-go="help-tier">티어별 난이도</button>
       <button data-help-go="help-scan">성과 스캔</button>
+      <button data-help-go="help-playground">놀이터</button>
       <button data-help-go="help-etc">기타</button>
     </div>
   </section>
@@ -651,7 +703,7 @@
       <li><b>티어별 난이도:</b> 세부 티어별 출현 난이도 차트를 확인하고 공지 문구를 복사합니다.</li>
       <li><b>성과 스캔:</b> 인게임 컬렉션 점수를 스캔하여 V-ARCHIVE에 업로드합니다.</li>
       <li><b>방장 봇:</b> 봇 계정이 방장이 되면 매칭 1순위에게 방장을 자동 위임합니다.</li>
-      <li><b>놀이터:</b> 닮은 자켓 찾기와 SC 패턴 태그 퀴즈를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
+      <li><b>놀이터:</b> 닮은 자켓 찾기, SC 패턴 태그 퀴즈, 동티어 표본 비교 기반 <b>내 체감 서열표</b>를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
       <li><b>옵션:</b> 매칭 규칙, 가중치, 화면 공유 대상, 알림을 설정합니다.</li>
       <li><b>상태 유지:</b> 탭을 전환해도 모든 데이터와 백그라운드 인식이 유지됩니다.</li>
     </ul>
@@ -787,6 +839,20 @@
     </details>
   </section>
 
+  <section class="card help-section" id="help-playground">
+    <h3>놀이터</h3>
+    <ul class="help-list">
+      <li><b>닮은 자켓 찾기:</b> 이미지를 올리면 정사각형으로 크롭해 전체 DJMAX 자켓 중 해밍 일치도가 가장 높은 곡을 찾아줍니다.</li>
+      <li><b>태그 채보 맞추기:</b> V-ARCHIVE·로페봇 합산 태그가 3개 이상인 SC 채보를 보고 곡을 맞추는 5지선다 퀴즈입니다.</li>
+      <li><b>내 체감 서열표:</b> V-ARCHIVE 최근 활동 유저 중 내 티어 점수와 비슷한 동티어 표본(기본 25명)의 실제 기록과 내 기록을 비교해 <b>불렙 ↔ 물렙 5단 보드</b>와 <b>체감 층수 재배치 서열표</b>를 만들어 줍니다.
+        <ul>
+          <li><b>계산 기준:</b> 패턴별 동티어 중앙값·사분위 범위(IQR) 대비 내 정확도 편차와 맥스콤보 여부를 함께 반영해 체감 층수 이동량과 강점/약점 패턴 태그를 산출합니다.</li>
+          <li><b>상세 통계:</b> 서열표의 곡을 클릭하면 동티어 점수 분포와 함께 최근 3개월 전체 티어별 99% 맥스콤보 달성률을 확인할 수 있습니다.</li>
+        </ul>
+      </li>
+    </ul>
+  </section>
+
   <section class="card help-section" id="help-etc">
     <h3>기타</h3>
     <ul class="help-list">
@@ -818,7 +884,7 @@
 <script src="lib/incidents.js?v=20261220-r8"></script>
 <script src="lib/helper-client.js?v=20261220-r8"></script>
 <script src="lib/sheet-export.js?v=20261220-r8"></script>
-<script src="lib/varchive.js?v=20261220-r8"></script>
+<script src="lib/varchive.js?v=20261221-r1"></script>
 <script src="lib/song-db.js?v=20261220-r8"></script>
 <script src="lib/shell.js?v=20261220-r8"></script>
 
@@ -861,6 +927,8 @@
 <!-- 놀이터 — lib/imghash.js와 lib/song-db.js · floor/* 다음이어야 한다 -->
 <script src="playground/jacket-match.js?v=20261220-r8"></script>
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
-<script src="playground/app.js?v=20261220-r8"></script>
+<script src="playground/perceived-tier-calc.js?v=20261221-r1"></script>
+<script src="playground/perceived-tier.js?v=20261221-r1"></script>
+<script src="playground/app.js?v=20261221-r1"></script>
 </body>
 </html>

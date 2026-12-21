@@ -145,6 +145,26 @@
 /* 놀이터 */
 :root[data-theme="light"] .pg-qtag.va { background: #e0e7ff; color: #3730a3; border-color: #a5b4fc; }
 :root[data-theme="light"] .pg-qtag.lope { background: #cffafe; color: #155e75; border-color: #67e8f9; }
+:root[data-theme="light"] .pg-pt-hero-tier { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+:root[data-theme="light"] .pg-pt-hi-head.neg,
+:root[data-theme="light"] .pg-pt-hi-val.neg,
+:root[data-theme="light"] .pg-pt-tags-title.neg,
+:root[data-theme="light"] .pg-pt-shift.up,
+:root[data-theme="light"] .pg-pt-delta.is-neg,
+:root[data-theme="light"] .pg-pt-dist-nums b.neg { color: #b91c1c; }
+:root[data-theme="light"] .pg-pt-hi-head.pos,
+:root[data-theme="light"] .pg-pt-hi-val.pos,
+:root[data-theme="light"] .pg-pt-tags-title.pos,
+:root[data-theme="light"] .pg-pt-shift.down,
+:root[data-theme="light"] .pg-pt-delta.is-pos,
+:root[data-theme="light"] .pg-pt-dist-nums b.pos { color: #047857; }
+:root[data-theme="light"] .pg-pt-mc { color: #0369a1; }
+:root[data-theme="light"] .pg-pt-tag-chip.pos { background: #dcfce7; color: #166534; border-color: #86efac; }
+:root[data-theme="light"] .pg-pt-tag-chip.neg { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+:root[data-theme="light"] .pg-pt-active-tag { background: #dbeafe; color: #1d4ed8; }
+:root[data-theme="light"] .pg-pt-modal-card { background: #ffffff; }
+:root[data-theme="light"] .pg-pt-dist-med { background: #334155; }
+:root[data-theme="light"] .pg-pt-tierstat-row.is-mine { background: #e0f2fe; }
 
 /* 성과 스캔 라이트 모드 + 오프스크린 시트(.scan-export-sheet.light) 통합 규칙 */
 :root[data-theme="light"] .scan-flow li[data-state="done"],

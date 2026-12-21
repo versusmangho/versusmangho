@@ -7,6 +7,8 @@
 
     const JacketMatch = global.VMH.Playground.JacketMatch;
     const TagQuiz = global.VMH.Playground.TagQuiz;
+    const PerceivedTier = global.VMH.Playground.PerceivedTier;
+    const PerceivedTierCalc = global.VMH.Playground.PerceivedTierCalc;
 
     let activeMode = 'jacket';
 
@@ -101,12 +103,14 @@
         const subtabs = document.querySelectorAll('[data-pg-mode]');
         const panelJacket = document.getElementById('pg-panel-jacket');
         const panelQuiz = document.getElementById('pg-panel-tagquiz');
+        const panelPerceived = document.getElementById('pg-panel-perceived');
 
         JacketMatch?.init(shared);
         const quizCtrl = TagQuiz?.init(shared);
+        const perceivedCtrl = PerceivedTier?.init(shared);
 
         function setPgMode(mode) {
-            activeMode = mode === 'tagquiz' ? 'tagquiz' : 'jacket';
+            activeMode = (mode === 'tagquiz' || mode === 'perceived') ? mode : 'jacket';
             subtabs.forEach(btn => {
                 const on = btn.dataset.pgMode === activeMode;
                 btn.classList.toggle('active', on);
@@ -114,7 +118,9 @@
             });
             if (panelJacket) panelJacket.hidden = activeMode !== 'jacket';
             if (panelQuiz) panelQuiz.hidden = activeMode !== 'tagquiz';
+            if (panelPerceived) panelPerceived.hidden = activeMode !== 'perceived';
             if (activeMode === 'tagquiz') quizCtrl?.refreshPool();
+            if (activeMode === 'perceived') perceivedCtrl?.onShow();
         }
         subtabs.forEach(btn => btn.addEventListener('click', () => setPgMode(btn.dataset.pgMode)));
     }
