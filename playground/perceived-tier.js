@@ -151,13 +151,13 @@
                 <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:12px;padding:12px 14px;">
                     <div style="font-size:12px;font-weight:800;color:#10b981;margin-bottom:8px;">강점 성향 (물렙 경향)</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                        ${aff.strengths.length ? aff.strengths.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)} (${fmtDelta(t.avgDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
+                        ${aff.strengths.length ? aff.strengths.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)} (${fmtDelta(t.medianDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
                     </div>
                 </div>
                 <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:12px;padding:12px 14px;">
                     <div style="font-size:12px;font-weight:800;color:#ef4444;margin-bottom:8px;">약점 성향 (불렙 경향)</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                        ${aff.weaknesses.length ? aff.weaknesses.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)} (${fmtDelta(t.avgDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
+                        ${aff.weaknesses.length ? aff.weaknesses.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)} (${fmtDelta(t.medianDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
                     </div>
                 </div>
             </div>` : ''}
@@ -575,8 +575,8 @@
             analysis.items.forEach(it => { if (patCounts[it.pattern] !== undefined) patCounts[it.pattern]++; });
 
             const aff = Calc.aggregateTagAffinity(filtered, getCombinedTags, { minSongs: 3 });
-            const topHard = filtered.slice().filter(it => it.z < 0).sort((a, b) => a.z - b.z).slice(0, 5);
-            const topEasy = filtered.slice().filter(it => it.z > 0).sort((a, b) => b.z - a.z).slice(0, 5);
+            const topHard = filtered.slice().filter(it => it.z < 0).sort((a, b) => (a.z - b.z) || (a.delta - b.delta)).slice(0, 5);
+            const topEasy = filtered.slice().filter(it => it.z > 0).sort((a, b) => (b.z - a.z) || (b.delta - a.delta)).slice(0, 5);
             const tierName = tierInfo?.tier?.name || '티어 미산정';
             const bandCounts = {};
             Calc.BANDS.forEach(b => { bandCounts[b.key] = 0; });
@@ -593,9 +593,9 @@
                                 <span class="pg-pt-hero-tier">${esc(tierName)}</span>
                             </div>
                             <div class="pg-pt-hero-meta">
-                                내 티어 점수 <b class="pg-mono">${fmtPts(peerMeta.targetRating)}pt</b>
-                                · 동티어 표본 <b class="pg-mono">${peerMeta.fetchedCount}명</b> (${fmtPts(peerMeta.minRating)}~${fmtPts(peerMeta.maxRating)}pt)
-                                · 비교 채보 <b class="pg-mono">${analysis.items.length}개</b>
+                                내 티어 점수 <b class="pg-mono">${fmtPts(peerMeta.targetRating)}</b>pt
+                                · 동티어 표본 <b class="pg-mono">${peerMeta.fetchedCount}</b>명 (${fmtPts(peerMeta.minRating)}~${fmtPts(peerMeta.maxRating)}pt)
+                                · 비교 채보 <b class="pg-mono">${analysis.items.length}</b>개
                                 ${analysis.lowSample.length ? ` · 표본 부족(&lt;${minPeers}명) ${analysis.lowSample.length}개` : ''}
                             </div>
                         </div>
@@ -638,20 +638,20 @@
                     ${(aff.strengths.length || aff.weaknesses.length) ? `
                     <div class="pg-pt-tags-box">
                         <div class="pg-pt-tags-col">
-                            <span class="pg-pt-tags-title pos">강점 태그 (클릭해 필터)</span>
+                            <span class="pg-pt-tags-title pos">강점 태그 · 중앙 Δ (클릭해 필터)</span>
                             <div class="pg-pt-tag-chips">
                                 ${aff.strengths.length ? aff.strengths.map(t => `
                                     <button type="button" class="pg-pt-tag-chip pos${state.tagFilter === t.tag ? ' active' : ''}" data-pt-tag="${esc(t.tag)}">
-                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.avgDelta)}</span> <small>(${t.count})</small>
+                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.medianDelta)}</span> <small>(${t.count})</small>
                                     </button>`).join('') : `<span class="pg-pt-empty-mini">해당 없음</span>`}
                             </div>
                         </div>
                         <div class="pg-pt-tags-col">
-                            <span class="pg-pt-tags-title neg">약점 태그 (클릭해 필터)</span>
+                            <span class="pg-pt-tags-title neg">약점 태그 · 중앙 Δ (클릭해 필터)</span>
                             <div class="pg-pt-tag-chips">
                                 ${aff.weaknesses.length ? aff.weaknesses.map(t => `
                                     <button type="button" class="pg-pt-tag-chip neg${state.tagFilter === t.tag ? ' active' : ''}" data-pt-tag="${esc(t.tag)}">
-                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.avgDelta)}</span> <small>(${t.count})</small>
+                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.medianDelta)}</span> <small>(${t.count})</small>
                                     </button>`).join('') : `<span class="pg-pt-empty-mini">해당 없음</span>`}
                             </div>
                         </div>
@@ -814,6 +814,10 @@
             const medPos = toPct(item.peerMedian);
             const myPos = toPct(item.myScore);
 
+            const rankText = item.percentile >= 50
+                ? `상위 ${Math.max(1, Math.round(100 - item.percentile))}%`
+                : `하위 ${Math.max(1, Math.round(item.percentile))}%`;
+
             modalBody.innerHTML = `
                 <div class="pg-pt-detail-head">
                     <img class="pg-pt-detail-img" src="${esc(jSrc)}" data-pg-song-id="${item.title}" alt="" />
@@ -824,7 +828,7 @@
                             <span class="pg-pt-band-pill tone-${item.band}">${esc(formatBandBadge(item.band))}</span>
                         </div>
                         <h3 class="pg-pt-detail-title">${esc(item.name)}</h3>
-                        <p class="pg-pt-detail-sub">${esc(formatShiftText(item))} · 동티어 표본 ${item.peerCount}명 중 상위 ${Math.max(1, Math.round(100 - item.percentile))}%</p>
+                        <p class="pg-pt-detail-sub">${esc(formatShiftText(item))} · 동티어 표본 ${item.peerCount}명 중 ${rankText}</p>
                         <div class="pg-pt-detail-actions">
                             <button type="button" class="secondary" id="pg-pt-open-floor">층수 측정기에서 보기</button>
                         </div>

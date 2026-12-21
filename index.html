@@ -19,8 +19,8 @@
   <link rel="stylesheet" href="styles/tier.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/scan.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/bot.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261221-r1" />
-  <link rel="stylesheet" href="styles/themes.css?v=20261221-r1" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261221-r2" />
+  <link rel="stylesheet" href="styles/themes.css?v=20261221-r2" />
 </head>
 
 <body>
@@ -546,13 +546,6 @@
 
       <p id="pg-pt-status" class="pg-status" role="status" aria-live="polite"></p>
       <div id="pg-pt-stage" class="pg-pt-stage"></div>
-
-      <div id="pg-pt-modal" class="pg-pt-modal" role="dialog" aria-modal="true" aria-label="채보 체감 상세" hidden>
-        <div class="pg-pt-modal-card">
-          <button type="button" id="pg-pt-modal-close" class="secondary pg-pt-modal-close" aria-label="닫기">✕</button>
-          <div id="pg-pt-modal-body"></div>
-        </div>
-      </div>
     </div>
   </section>
 </main>
@@ -865,6 +858,14 @@
 </div>
 
 
+<!-- 내 체감 서열표 상세 모달 — .card(backdrop-filter) 밖 최상위에 두어야 viewport 기준으로 고정된다 -->
+<div id="pg-pt-modal" class="pg-pt-modal" role="dialog" aria-modal="true" aria-label="채보 체감 상세" hidden>
+  <div class="pg-pt-modal-card">
+    <button type="button" id="pg-pt-modal-close" class="secondary pg-pt-modal-close" aria-label="닫기">✕</button>
+    <div id="pg-pt-modal-body"></div>
+  </div>
+</div>
+
 <!-- 공용 라이브러리 → 매칭 본체 → 매칭 자동 인식 → 층수 측정기 → 성과 스캔 → 방장 봇 → 놀이터 순서로 읽혀야 한다 -->
 <script src="lib/util.js?v=20261220-r8"></script>
 <script src="lib/imghash.js?v=20261220-r8"></script>
@@ -927,8 +928,8 @@
 <!-- 놀이터 — lib/imghash.js와 lib/song-db.js · floor/* 다음이어야 한다 -->
 <script src="playground/jacket-match.js?v=20261220-r8"></script>
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
-<script src="playground/perceived-tier-calc.js?v=20261221-r1"></script>
-<script src="playground/perceived-tier.js?v=20261221-r1"></script>
+<script src="playground/perceived-tier-calc.js?v=20261221-r2"></script>
+<script src="playground/perceived-tier.js?v=20261221-r2"></script>
 <script src="playground/app.js?v=20261221-r1"></script>
 </body>
 </html>

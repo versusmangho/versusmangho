@@ -331,12 +331,13 @@
             for (const tag of unique) {
                 let st = map.get(tag);
                 if (!st) {
-                    st = { tag, count: 0, zSum: 0, deltaSum: 0, hardCount: 0, easyCount: 0 };
+                    st = { tag, count: 0, zSum: 0, deltaSum: 0, deltas: [], hardCount: 0, easyCount: 0 };
                     map.set(tag, st);
                 }
                 st.count++;
                 st.zSum += it.z;
                 st.deltaSum += it.delta;
+                st.deltas.push(it.delta);
                 if (it.band === 'very-hard' || it.band === 'hard') st.hardCount++;
                 if (it.band === 'very-easy' || it.band === 'easy') st.easyCount++;
             }
@@ -345,18 +346,27 @@
         const all = [];
         for (const st of map.values()) {
             if (st.count < minSongs) continue;
+            const sortedDeltas = st.deltas.slice().sort((a, b) => a - b);
             all.push({
                 tag: st.tag,
                 count: st.count,
                 avgZ: st.zSum / st.count,
                 avgDelta: st.deltaSum / st.count,
+                medianDelta: quantile(sortedDeltas, 0.5),
                 hardCount: st.hardCount,
                 easyCount: st.easyCount
             });
         }
 
-        const strengths = all.filter(x => x.avgZ > 0.05).sort((a, b) => (b.avgZ - a.avgZ) || (b.count - a.count)).slice(0, 6);
-        const weaknesses = all.filter(x => x.avgZ < -0.05).sort((a, b) => (a.avgZ - b.avgZ) || (b.count - a.count)).slice(0, 6);
+        // 이상치(예: 0% 포기 기록 1건)로 인해 강점 태그에 음수 편차가 뜨지 않도록 avgZ와 medianDelta 부호가 일치할 때만 분류
+        const strengths = all
+            .filter(x => x.avgZ > 0.05 && x.medianDelta > 0)
+            .sort((a, b) => (b.avgZ - a.avgZ) || (b.medianDelta - a.medianDelta) || (b.count - a.count))
+            .slice(0, 6);
+        const weaknesses = all
+            .filter(x => x.avgZ < -0.05 && x.medianDelta < 0)
+            .sort((a, b) => (a.avgZ - b.avgZ) || (a.medianDelta - b.medianDelta) || (b.count - a.count))
+            .slice(0, 6);
         return { all, strengths, weaknesses };
     }
 
