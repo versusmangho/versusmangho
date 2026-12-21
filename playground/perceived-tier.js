@@ -1,6 +1,6 @@
 /* 놀이터 서브 3: 내 체감 서열표 (VMH.Playground.PerceivedTier).
-   동티어 최근 활동 유저 표본(25명 내외)의 실제 기록과 내 V-ARCHIVE 기록을 비교해
-   불렙/물렙 5단 보드, 체감 층수 재배치 서열표, 태그별 강약점, 곡 상세(전체 티어 99% 맥콤률)를 제공한다. */
+   SC 12 이상 채보를 대상으로 동티어 최근 활동 유저 표본과 비교해
+   체감 층수 재배치 서열표와 로페봇 태그 기반 성향을 한눈에 보여준다. */
 (function (global) {
     'use strict';
 
@@ -10,8 +10,8 @@
     const Calc = global.VMH.Playground.PerceivedTierCalc;
     const esc = s => (global.VMH.escapeHtml ? global.VMH.escapeHtml(s) : String(s ?? ''));
 
-    const PEER_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6시간 메모리 캐시
-    const BAND_DEFAULT_LIMIT = 24;
+    const PEER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+    const MIN_SC_LEVEL = 12;
     const peerStatsCache = new Map();
     const tierPatternCache = new Map();
 
@@ -32,22 +32,12 @@
         return Number.isFinite(v) ? Math.round(v) + '%' : '-';
     }
 
-    function getCombinedTags(item) {
+    /* 로페봇 패턴 특징 태그만 반환 (V-ARCHIVE 태그 제외) */
+    function getLopeOnlyTags(item) {
         const SongDB = global.VMH.SongDB;
-        if (!SongDB) return [];
+        if (!SongDB || !SongDB.getLopeTags) return [];
         const btn = item.buttonLabel || `${item.button}B`;
-        const va = SongDB.getVarchiveTags ? SongDB.getVarchiveTags(item.title, btn, item.pattern) : [];
-        const lope = SongDB.getLopeTags ? SongDB.getLopeTags(item.title, btn, item.pattern, va) : [];
-        return [...va, ...lope];
-    }
-
-    function getSongTagsBySource(item) {
-        const SongDB = global.VMH.SongDB;
-        if (!SongDB) return { va: [], lope: [] };
-        const btn = item.buttonLabel || `${item.button}B`;
-        const va = SongDB.getVarchiveTags ? SongDB.getVarchiveTags(item.title, btn, item.pattern) : [];
-        const lope = SongDB.getLopeTags ? SongDB.getLopeTags(item.title, btn, item.pattern, va) : [];
-        return { va, lope };
+        return SongDB.getLopeTags(item.title, btn, item.pattern, []);
     }
 
     function getJacketSrc(item) {
@@ -56,7 +46,14 @@
         return SongDB ? SongDB.jacketUrl(item.title, !!song?.fromLope) : `https://v-archive.net/s3/images/jackets/${item.title}.jpg`;
     }
 
-    function formatShiftText(item) {
+    function formatShiftShort(item) {
+        if (!item.floorName) return '';
+        if (!item.shiftSteps) return `${item.floorName}`;
+        const arrow = item.shiftSteps > 0 ? '▲' : '▼';
+        return `${item.floorName} → ${item.perceivedFloorName} ${arrow}`;
+    }
+
+    function formatShiftDetail(item) {
         if (!item.floorName) return '층수 없음';
         if (!item.shiftSteps) return `${item.floorName}층 유지`;
         const arrow = item.shiftSteps > 0 ? '▲' : '▼';
@@ -69,51 +66,32 @@
         return b ? b.label : '';
     }
 
-    /* ── 결과 이미지 내보내기 (html2canvas / SheetExport) ── */
+    /* ── 결과 이미지 내보내기 (체감 층수 재배치 보드) ── */
     async function exportResultImage(mode, state, filteredItems, shared) {
         if (!state.result || !filteredItems.length) return '';
         const theme = shared.exportTheme();
-        const { dj, button, tierInfo, peerMeta, viewMode } = state.result;
+        const { dj, button, tierInfo, peerMeta } = state.result;
         const tierName = tierInfo?.tier?.name || '티어 미산정';
         const ratingTxt = Number.isFinite(peerMeta?.targetRating) ? `${fmtPts(peerMeta.targetRating)}pt` : '';
 
-        // 이미지 시트에 들어갈 대표 곡들을 먼저 선정해 CORS 자켓을 병렬(6개씩) 미리 로드한다.
-        const maxPerBand = 8;
-        const maxFloors = 10;
-        const maxPerFloor = 8;
-        let sections = [];
+        const byFloor = new Map();
+        filteredItems.forEach(it => {
+            if (it.perceivedFloor === null) return;
+            if (state.onlyShifted && !it.shiftSteps) return;
+            const k = it.perceivedFloor;
+            if (!byFloor.has(k)) byFloor.set(k, { floor: k, name: it.perceivedFloorName || String(k), items: [] });
+            byFloor.get(k).items.push(it);
+        });
+        const sections = Array.from(byFloor.values())
+            .sort((a, b) => b.floor - a.floor)
+            .slice(0, 14)
+            .map(g => ({
+                title: g.name,
+                count: g.items.length,
+                items: g.items.slice().sort((a, b) => (b.shiftSteps - a.shiftSteps) || (a.z - b.z)).slice(0, 12)
+            }));
 
-        if (viewMode === 'floors') {
-            const byFloor = new Map();
-            filteredItems.forEach(it => {
-                if (it.perceivedFloor === null) return;
-                if (state.onlyShifted && !it.shiftSteps) return;
-                const k = it.perceivedFloor;
-                if (!byFloor.has(k)) byFloor.set(k, { floor: k, name: it.perceivedFloorName || String(k), items: [] });
-                byFloor.get(k).items.push(it);
-            });
-            sections = Array.from(byFloor.values())
-                .sort((a, b) => b.floor - a.floor)
-                .slice(0, maxFloors)
-                .map(g => ({
-                    title: `${g.name}층`,
-                    tone: 'floor',
-                    count: g.items.length,
-                    items: g.items.slice().sort((a, b) => a.z - b.z).slice(0, maxPerFloor)
-                }));
-        } else {
-            sections = Calc.BANDS.map(b => {
-                const list = filteredItems
-                    .filter(it => it.band === b.key)
-                    .sort((a, c) => (b.key === 'very-easy' || b.key === 'easy') ? (c.z - a.z) : (a.z - c.z));
-                return {
-                    title: b.label,
-                    tone: b.tone,
-                    count: list.length,
-                    items: list.slice(0, maxPerBand)
-                };
-            }).filter(s => s.count > 0);
-        }
+        if (!sections.length) throw new Error('내보낼 층수 항목이 없습니다.');
 
         const uniqueIds = Array.from(new Set(sections.flatMap(s => s.items.map(it => it.title))));
         const jacketMap = new Map();
@@ -123,77 +101,69 @@
             batch.forEach((id, idx) => { if (urls[idx]) jacketMap.set(id, urls[idx]); });
         }
 
-        const toneColor = {
-            'very-hard': '#ef4444',
-            'hard': '#f97316',
-            'fair': '#64748b',
-            'easy': '#0ea5e9',
-            'very-easy': '#10b981',
-            'floor': '#6366f1'
-        };
-
-        const aff = Calc.aggregateTagAffinity(filteredItems, getCombinedTags, { minSongs: 3 });
+        const aff = Calc.aggregateTagAffinity(filteredItems, getLopeOnlyTags, { minSongs: 3 });
         const sheet = shared.createExportSheet(theme);
         sheet.style.width = '920px';
         sheet.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid ${theme.border};padding-bottom:14px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid ${theme.border};padding-bottom:12px;margin-bottom:14px;">
                 <div>
-                    <div style="font-size:12px;font-weight:700;color:${theme.accent};letter-spacing:.04em;">DJMAX RESPECT V · 내 체감 서열표</div>
+                    <div style="font-size:12px;font-weight:700;color:${theme.accent};letter-spacing:.04em;">DJMAX RESPECT V · 내 체감 서열표 (SC 12+)</div>
                     <div style="font-size:24px;font-weight:900;margin-top:4px;">${esc(dj)} <span style="font-family:'Orbitron',monospace;font-size:18px;color:${theme.accent};">${button}B</span></div>
                 </div>
                 <div style="text-align:right;font-size:12px;color:${theme.textSub};line-height:1.5;">
                     <div><b style="color:${theme.textMain};">${esc(tierName)}</b>${ratingTxt ? ` (${ratingTxt})` : ''}</div>
-                    <div>동티어 표본 ${peerMeta.fetchedCount}명 (${fmtPts(peerMeta.minRating)}~${fmtPts(peerMeta.maxRating)}pt) · 분석 ${filteredItems.length}채보</div>
+                    <div>동티어 ${peerMeta.fetchedCount}명 비교 · SC 12+ ${filteredItems.length}채보</div>
                 </div>
             </div>
             ${(aff.strengths.length || aff.weaknesses.length) ? `
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
-                <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:12px;padding:12px 14px;">
-                    <div style="font-size:12px;font-weight:800;color:#10b981;margin-bottom:8px;">강점 성향 (물렙 경향)</div>
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                        ${aff.strengths.length ? aff.strengths.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)} (${fmtDelta(t.medianDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+                <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:10px;padding:10px 12px;">
+                    <div style="font-size:11px;font-weight:800;color:#10b981;margin-bottom:6px;">강점 성향 (물렙)</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                        ${aff.strengths.length ? aff.strengths.slice(0, 6).map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
                     </div>
                 </div>
-                <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:12px;padding:12px 14px;">
-                    <div style="font-size:12px;font-weight:800;color:#ef4444;margin-bottom:8px;">약점 성향 (불렙 경향)</div>
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                        ${aff.weaknesses.length ? aff.weaknesses.slice(0, 5).map(t => `<span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)} (${fmtDelta(t.medianDelta)})</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">뚜렷한 편차 없음</span>`}
+                <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:10px;padding:10px 12px;">
+                    <div style="font-size:11px;font-weight:800;color:#ef4444;margin-bottom:6px;">약점 성향 (불렙)</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                        ${aff.weaknesses.length ? aff.weaknesses.slice(0, 6).map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
                     </div>
                 </div>
             </div>` : ''}
-            <div style="display:flex;flex-direction:column;gap:10px;">
-                ${sections.map(sec => {
-                    const col = toneColor[sec.tone] || '#64748b';
-                    return `
-                    <div style="display:grid;grid-template-columns:86px minmax(0,1fr);border:1px solid ${theme.border};border-radius:12px;overflow:hidden;background:${theme.cardBg};">
-                        <div style="background:${col};color:#fff;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
-                            <div style="font-size:14px;font-weight:900;">${esc(sec.title)}</div>
-                            <div style="font-size:11px;opacity:.9;margin-top:2px;">${sec.count}곡</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+                ${sections.map(sec => `
+                    <div style="display:grid;grid-template-columns:72px minmax(0,1fr);border:1px solid ${theme.border};border-radius:11px;overflow:hidden;background:${theme.cardBg};">
+                        <div style="background:linear-gradient(160deg,#4f46e5,#3730a3);color:#fff;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
+                            <div style="font-family:'Orbitron',monospace;font-size:14px;font-weight:900;">${esc(sec.title)}</div>
+                            <div style="font-size:10px;opacity:.88;margin-top:2px;">${sec.count}곡</div>
                         </div>
-                        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;">
+                        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px;">
                             ${sec.items.map(it => {
                                 const jUrl = jacketMap.get(it.title);
-                                const dCol = it.delta >= 0 ? (theme.light ? '#047857' : '#34d399') : (theme.light ? '#b91c1c' : '#f87171');
+                                const shiftColor = it.shiftSteps > 0
+                                    ? (theme.light ? '#b91c1c' : '#f87171')
+                                    : (it.shiftSteps < 0 ? (theme.light ? '#047857' : '#34d399') : theme.textSub);
                                 return `
-                                <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:${theme.bg};border:1px solid ${theme.border};min-width:0;">
-                                    ${jUrl ? `<img src="${jUrl}" style="width:36px;height:36px;border-radius:6px;object-fit:cover;flex-shrink:0;" />` : `<div style="width:36px;height:36px;border-radius:6px;background:${theme.border};flex-shrink:0;"></div>`}
+                                <div style="display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:8px;background:${theme.bg};border:1px solid ${theme.border};min-width:0;">
+                                    ${jUrl ? `<img src="${jUrl}" style="width:32px;height:32px;border-radius:6px;object-fit:cover;flex-shrink:0;" />` : `<div style="width:32px;height:32px;border-radius:6px;background:${theme.border};flex-shrink:0;"></div>`}
                                     <div style="min-width:0;flex:1;">
                                         <div style="font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.name)}</div>
-                                        <div style="font-size:10px;color:${theme.textSub};">${esc(it.pattern)}${it.level ? ' ' + it.level : ''}${it.floorName ? ' · ' + esc(it.floorName) + '층' : ''}</div>
-                                        <div style="font-size:10px;font-family:'Orbitron',monospace;font-weight:800;color:${dCol};">${fmtScore(it.myScore)} (${fmtDelta(it.delta)})</div>
+                                        <div style="font-size:10px;margin-top:2px;display:flex;align-items:center;gap:4px;">
+                                            <span style="padding:1px 4px;border-radius:4px;background:#7e22ce;color:#fff;font-weight:800;font-size:9px;">SC ${it.level}</span>
+                                            <span style="font-weight:700;color:${shiftColor};">${esc(formatShiftShort(it))}</span>
+                                        </div>
                                     </div>
                                 </div>`;
                             }).join('')}
                         </div>
-                    </div>`;
-                }).join('')}
+                    </div>`).join('')}
             </div>
-            <div style="margin-top:14px;text-align:right;font-size:11px;color:${theme.textSub};">버망호 도우미 · V-ARCHIVE 동티어 표본 비교 기반</div>
+            <div style="margin-top:12px;text-align:right;font-size:11px;color:${theme.textSub};">버망호 도우미 · V-ARCHIVE 동티어 표본 비교 (SC 12+)</div>
         `;
 
         const stamp = new Date().toISOString().slice(0, 10);
         return await shared.exportSheet(sheet, {
-            filename: `perceived-tier-${dj}-${button}B-${stamp}.png`,
+            filename: `perceived-tier-${dj}-${button}B-SC12-${stamp}.png`,
             mode,
             scale: 2
         });
@@ -225,15 +195,12 @@
             button: 6,
             running: false,
             runToken: 0,
-            result: null,        // { dj, button, tierInfo, peerMeta, analysis, viewMode }
-            viewMode: 'bands',   // 'bands' | 'floors'
-            patFilter: 'ALL',    // 'ALL' | 'SC' | 'MX' | 'HD' | 'NM'
+            result: null,
             floorMin: '',
             floorMax: '',
             search: '',
             tagFilter: '',
-            onlyShifted: false,
-            expandedBands: new Set()
+            onlyShifted: false
         };
 
         function syncDefaultDj() {
@@ -305,7 +272,6 @@
             setProgress(5, `${dj} (${button}B) 기록과 티어 정보를 불러오는 중…`);
 
             try {
-                // 1. 내 기록 + 내 티어 + 층수 목록 조회
                 const [myRecData, tierInfo, floorsList] = await Promise.all([
                     VA.fetchUserButtonRecords(dj, button, { shouldAbort }),
                     VA.fetchUserTier(dj, button, { shouldAbort }),
@@ -313,8 +279,11 @@
                 ]);
                 if (shouldAbort()) return;
 
-                if (!myRecData.records.length) {
-                    setStatus(`${dj}님의 ${button}B 기록이 없습니다.`, 'err');
+                const mySc12 = myRecData.records.filter(r =>
+                    Calc.normPat(r.pattern) === 'SC' && (Number(r.level) || 0) >= MIN_SC_LEVEL
+                );
+                if (!mySc12.length) {
+                    setStatus(`${dj}님의 ${button}B SC ${MIN_SC_LEVEL} 이상 기록이 없습니다.`, 'err');
                     return;
                 }
 
@@ -334,7 +303,6 @@
                     peerMeta = Object.assign({}, cached.peerMeta, { targetRating, fromCache: true });
                     setProgress(90, '캐시된 동티어 표본 통계를 불러오는 중…');
                 } else {
-                    // 2. 최근 활동 유저 목록 조회
                     setProgress(15, `${button}B 최근 활동 유저 목록에서 동티어 표본을 찾는 중…`);
                     const recentData = await VA.fetchRecentUsers(button, {
                         shouldAbort,
@@ -353,13 +321,12 @@
                         return;
                     }
 
-                    // 3. 동티어 표본 기록 순차 1건씩 조회 (공식 API 정책 준수)
                     const peerRecordLists = [];
                     const total = selection.peers.length;
                     for (let i = 0; i < total; i++) {
                         if (shouldAbort()) return;
                         const peer = selection.peers[i];
-                        const pct = 20 + Math.round(((i) / total) * 72);
+                        const pct = 20 + Math.round((i / total) * 72);
                         setProgress(pct, `동티어 표본 기록 수집 중 (${i + 1} / ${total})…`);
                         try {
                             const rec = await VA.fetchRecentUserRecords(peer.userKey, button, {
@@ -373,7 +340,6 @@
                             if (rec && Array.isArray(rec.records)) peerRecordLists.push(rec.records);
                         } catch (e) {
                             if (e && e.aborted) return;
-                            // 개별 표본 1명 실패는 건너뛰고 계속 수집
                             console.warn('[PerceivedTier] peer fetch skipped:', peer.userKey, e);
                         }
                     }
@@ -397,12 +363,13 @@
                     peerStatsCache.set(cacheKey, { ts: Date.now(), peerStatsMap, peerMeta });
                 }
 
-                // 4. 체감 서열 계산
-                setProgress(96, '체감 서열표와 태그 성향을 계산하는 중…');
+                setProgress(96, '체감 층수 서열표를 계산하는 중…');
                 const minPeers = Math.min(Calc.DEFAULT_MIN_PEERS, Math.max(3, Math.floor(peerMeta.fetchedCount * 0.25)));
                 const analysis = Calc.analyzePerceivedTiers(myRecData.records, peerStatsMap, floorsList, {
                     minPeers,
-                    button
+                    button,
+                    onlyPattern: 'SC',
+                    minLevel: MIN_SC_LEVEL
                 });
 
                 state.result = {
@@ -411,21 +378,18 @@
                     tierInfo,
                     peerMeta,
                     analysis,
-                    minPeers,
-                    viewMode: state.viewMode
+                    minPeers
                 };
-                state.patFilter = 'ALL';
                 state.floorMin = '';
                 state.floorMax = '';
                 state.search = '';
                 state.tagFilter = '';
                 state.onlyShifted = false;
-                state.expandedBands.clear();
 
                 if (forceRefreshChk) forceRefreshChk.checked = false;
                 setStatus(
-                    `${state.result.dj} (${button}B) 분석 완료 · ${analysis.items.length}채보 비교` +
-                    (peerMeta.fromCache ? ' (표본 캐시 사용)' : ''),
+                    `${state.result.dj} (${button}B SC ${MIN_SC_LEVEL}+) · ${analysis.items.length}채보 분석 완료` +
+                    (peerMeta.fromCache ? ' (표본 캐시)' : ''),
                     'ok'
                 );
                 renderStage();
@@ -451,77 +415,39 @@
             const tagFilter = state.tagFilter;
 
             return state.result.analysis.items.filter(it => {
-                if (state.patFilter !== 'ALL' && it.pattern !== state.patFilter) return false;
-                if (fMin !== null && (it.floor === null || it.floor < fMin)) return false;
-                if (fMax !== null && (it.floor === null || it.floor > fMax)) return false;
+                if (fMin !== null && (it.perceivedFloor === null || it.perceivedFloor < fMin)) return false;
+                if (fMax !== null && (it.perceivedFloor === null || it.perceivedFloor > fMax)) return false;
                 if (q && !it.name.toLowerCase().includes(q)) return false;
-                if (tagFilter && !getCombinedTags(it).includes(tagFilter)) return false;
+                if (tagFilter && !getLopeOnlyTags(it).includes(tagFilter)) return false;
                 return true;
             });
         }
 
-        function renderCardHtml(it, mode) {
+        function renderCardHtml(it) {
             const jSrc = getJacketSrc(it);
-            const deltaCls = it.delta >= 0 ? 'is-pos' : 'is-neg';
             const shiftCls = it.shiftSteps > 0 ? 'up' : (it.shiftSteps < 0 ? 'down' : 'same');
             const shiftLabel = !it.floorName
                 ? '층수 없음'
                 : (!it.shiftSteps
-                    ? `${it.floorName}층`
-                    : (mode === 'floors'
-                        ? `공식 ${it.floorName} ${it.shiftSteps > 0 ? '▲+' + it.shiftSteps : '▼' + it.shiftSteps}`
-                        : `${it.floorName} → ${it.perceivedFloorName} ${it.shiftSteps > 0 ? '▲' : '▼'}`));
+                    ? `${it.floorName} 유지`
+                    : `${it.floorName} → ${it.perceivedFloorName} ${it.shiftSteps > 0 ? '▲' : '▼'}`);
             return `
                 <button type="button" class="pg-pt-item tone-${it.band}" data-pt-key="${esc(it.key)}" title="${esc(it.name)} 상세 보기">
                     <img class="pg-pt-jacket" src="${esc(jSrc)}" data-pg-song-id="${it.title}" alt="" loading="lazy" />
                     <div class="pg-pt-item-body">
                         <div class="pg-pt-item-title">${esc(it.name)}</div>
                         <div class="pg-pt-item-meta">
-                            <span class="pg-pt-pat pat-${it.pattern}">${esc(it.pattern)}${it.level ? ' ' + it.level : ''}</span>
+                            <span class="pg-pt-pat pat-SC">SC ${it.level}</span>
                             <span class="pg-pt-shift ${shiftCls}">${esc(shiftLabel)}</span>
                         </div>
-                        <div class="pg-pt-item-scores pg-mono">
-                            <span class="pg-pt-my">${fmtScore(it.myScore)}${it.myMaxCombo ? '<b class="pg-pt-mc">MC</b>' : ''}</span>
-                            <span class="pg-pt-delta ${deltaCls}">${fmtDelta(it.delta)}</span>
-                        </div>
-                        <div class="pg-pt-item-peer">동티어 중앙 ${fmtScore(it.peerMedian)} · ${it.peerCount}명</div>
                     </div>
                 </button>`;
         }
 
-        function renderBandsBoard(items) {
-            return `
-                <div class="pg-pt-board">
-                    ${Calc.BANDS.map(b => {
-                        const list = items
-                            .filter(it => it.band === b.key)
-                            .sort((a, c) => (b.key === 'very-easy' || b.key === 'easy') ? (c.z - a.z) : (a.z - c.z));
-                        const expanded = state.expandedBands.has(b.key);
-                        const shown = expanded ? list : list.slice(0, BAND_DEFAULT_LIMIT);
-                        const hiddenCount = list.length - shown.length;
-                        return `
-                        <div class="pg-pt-row">
-                            <div class="pg-pt-row-head tone-${b.tone}">
-                                <div class="pg-pt-row-label">${esc(b.label)}</div>
-                                <div class="pg-pt-row-count pg-mono">${list.length}</div>
-                            </div>
-                            <div class="pg-pt-row-body">
-                                ${list.length
-                                    ? `<div class="pg-pt-grid">${shown.map(it => renderCardHtml(it, 'bands')).join('')}</div>`
-                                    : `<div class="pg-pt-row-empty">해당 채보가 없습니다</div>`}
-                                ${hiddenCount > 0 ? `<button type="button" class="secondary pg-pt-more-btn" data-pt-expand="${b.key}">나머지 ${hiddenCount}곡 더 보기</button>` : ''}
-                                ${expanded && list.length > BAND_DEFAULT_LIMIT ? `<button type="button" class="secondary pg-pt-more-btn" data-pt-collapse="${b.key}">접기</button>` : ''}
-                            </div>
-                        </div>`;
-                    }).join('')}
-                </div>`;
-        }
-
         function renderFloorsBoard(items) {
             const byFloor = new Map();
-            let unflooredCount = 0;
             items.forEach(it => {
-                if (it.perceivedFloor === null) { unflooredCount++; return; }
+                if (it.perceivedFloor === null) return;
                 if (state.onlyShifted && !it.shiftSteps) return;
                 const k = it.perceivedFloor;
                 if (!byFloor.has(k)) byFloor.set(k, { floor: k, name: it.perceivedFloorName || String(k), items: [] });
@@ -529,7 +455,7 @@
             });
             const groups = Array.from(byFloor.values()).sort((a, b) => b.floor - a.floor);
             if (!groups.length) {
-                return `<div class="pg-empty-result"><p>표시할 층수 채보가 없습니다.${state.onlyShifted ? '<br>‘이동한 곡만 보기’를 해제해 보세요.' : ''}</p></div>`;
+                return `<div class="pg-empty-result"><p>표시할 채보가 없습니다.${state.onlyShifted ? '<br>‘이동한 곡만’ 체크를 해제해 보세요.' : ''}</p></div>`;
             }
             return `
                 <div class="pg-pt-board">
@@ -539,15 +465,14 @@
                         <div class="pg-pt-row">
                             <div class="pg-pt-row-head tone-floor">
                                 <div class="pg-pt-row-label pg-mono">${esc(g.name)}</div>
-                                <div class="pg-pt-row-count pg-mono">${sorted.length}곡</div>
+                                <div class="pg-pt-row-count">${sorted.length}곡</div>
                             </div>
                             <div class="pg-pt-row-body">
-                                <div class="pg-pt-grid">${sorted.map(it => renderCardHtml(it, 'floors')).join('')}</div>
+                                <div class="pg-pt-grid">${sorted.map(renderCardHtml).join('')}</div>
                             </div>
                         </div>`;
                     }).join('')}
-                </div>
-                ${unflooredCount ? `<p class="pg-pt-footnote">공식 층수가 배정되지 않은 저레벨 채보 ${unflooredCount}개는 층수 보드에서 제외되었습니다.</p>` : ''}`;
+                </div>`;
         }
 
         function renderStage() {
@@ -556,35 +481,26 @@
                 stageEl.innerHTML = `
                     <div class="pg-empty-result">
                         <p>V-ARCHIVE 닉네임과 버튼을 고르고 <b>분석 시작</b>을 누르면<br>
-                        내 티어와 비슷한 최근 활동 유저들의 실제 기록과 비교해 <b>내 체감 서열표</b>를 만들어 드립니다.</p>
+                        <b>SC ${MIN_SC_LEVEL} 이상</b> 채보를 동티어 표본과 비교해 <b>체감 층수 재배치 서열표</b>를 만들어 드립니다.</p>
                     </div>`;
                 return;
             }
 
             const { dj, button, tierInfo, peerMeta, analysis, minPeers } = state.result;
-            state.result.viewMode = state.viewMode;
             const filtered = getFilteredItems();
 
-            // 필터용 고유 층수 목록
             const floorOpts = Array.from(new Map(
                 analysis.items
-                    .filter(it => it.floor !== null)
-                    .map(it => [it.floor, it.floorName || String(it.floor)])
+                    .filter(it => it.perceivedFloor !== null)
+                    .map(it => [it.perceivedFloor, it.perceivedFloorName || String(it.perceivedFloor)])
             ).entries()).sort((a, b) => a[0] - b[0]);
 
-            const patCounts = { ALL: analysis.items.length, SC: 0, MX: 0, HD: 0, NM: 0 };
-            analysis.items.forEach(it => { if (patCounts[it.pattern] !== undefined) patCounts[it.pattern]++; });
-
-            const aff = Calc.aggregateTagAffinity(filtered, getCombinedTags, { minSongs: 3 });
-            const topHard = filtered.slice().filter(it => it.z < 0).sort((a, b) => (a.z - b.z) || (a.delta - b.delta)).slice(0, 5);
-            const topEasy = filtered.slice().filter(it => it.z > 0).sort((a, b) => (b.z - a.z) || (b.delta - a.delta)).slice(0, 5);
+            const aff = Calc.aggregateTagAffinity(filtered, getLopeOnlyTags, { minSongs: 3 });
             const tierName = tierInfo?.tier?.name || '티어 미산정';
-            const bandCounts = {};
-            Calc.BANDS.forEach(b => { bandCounts[b.key] = 0; });
-            filtered.forEach(it => { bandCounts[it.band] = (bandCounts[it.band] || 0) + 1; });
+            const shiftedUp = filtered.filter(it => it.shiftSteps > 0).length;
+            const shiftedDown = filtered.filter(it => it.shiftSteps < 0).length;
 
             stageEl.innerHTML = `
-                <!-- 요약 헤더 -->
                 <div class="pg-pt-summary">
                     <div class="pg-pt-hero">
                         <div>
@@ -592,12 +508,13 @@
                                 <span>${esc(dj)}</span>
                                 <span class="pg-pt-hero-btn btn-${button}">${button}B</span>
                                 <span class="pg-pt-hero-tier">${esc(tierName)}</span>
+                                <span class="pg-pt-scope-pill">SC ${MIN_SC_LEVEL}+</span>
                             </div>
                             <div class="pg-pt-hero-meta">
-                                내 티어 점수 <b class="pg-mono">${fmtPts(peerMeta.targetRating)}</b>pt
-                                · 동티어 표본 <b class="pg-mono">${peerMeta.fetchedCount}</b>명 (${fmtPts(peerMeta.minRating)}~${fmtPts(peerMeta.maxRating)}pt)
-                                · 비교 채보 <b class="pg-mono">${analysis.items.length}</b>개
-                                ${analysis.lowSample.length ? ` · 표본 부족(&lt;${minPeers}명) ${analysis.lowSample.length}개` : ''}
+                                동티어 <b class="pg-mono">${peerMeta.fetchedCount}</b>명 비교 (${fmtPts(peerMeta.minRating)}~${fmtPts(peerMeta.maxRating)}pt)
+                                · <b class="pg-mono">${filtered.length}</b>채보
+                                (<span class="pg-pt-meta-up">▲불렙 ${shiftedUp}</span> · <span class="pg-pt-meta-down">▼물렙 ${shiftedDown}</span>)
+                                ${analysis.lowSample.length ? ` · 표본 부족(&lt;${minPeers}명) ${analysis.lowSample.length}` : ''}
                             </div>
                         </div>
                         <div class="pg-pt-hero-actions">
@@ -606,81 +523,38 @@
                         </div>
                     </div>
 
-                    <div class="pg-pt-kpis">
-                        ${Calc.BANDS.map(b => `
-                            <div class="pg-pt-kpi tone-${b.tone}">
-                                <span class="pg-pt-kpi-label">${esc(b.label)}</span>
-                                <span class="pg-pt-kpi-val pg-mono">${bandCounts[b.key]}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-
-                    <div class="pg-pt-highlights">
-                        <div class="pg-pt-hi-card">
-                            <h4 class="pg-pt-hi-head neg">체감 불렙 TOP 5</h4>
-                            ${topHard.length ? `<div class="pg-pt-hi-list">${topHard.map((it, idx) => `
-                                <button type="button" class="pg-pt-hi-row" data-pt-key="${esc(it.key)}">
-                                    <span class="pg-pt-hi-rank pg-mono">${idx + 1}</span>
-                                    <span class="pg-pt-hi-name">${esc(it.name)} <small>${esc(it.pattern)}${it.floorName ? ' ' + esc(it.floorName) : ''}</small></span>
-                                    <span class="pg-pt-hi-val neg pg-mono">${fmtDelta(it.delta)}</span>
-                                </button>`).join('')}</div>` : `<p class="pg-pt-empty-mini">불렙 판정 곡이 없습니다.</p>`}
-                        </div>
-                        <div class="pg-pt-hi-card">
-                            <h4 class="pg-pt-hi-head pos">체감 물렙 TOP 5</h4>
-                            ${topEasy.length ? `<div class="pg-pt-hi-list">${topEasy.map((it, idx) => `
-                                <button type="button" class="pg-pt-hi-row" data-pt-key="${esc(it.key)}">
-                                    <span class="pg-pt-hi-rank pg-mono">${idx + 1}</span>
-                                    <span class="pg-pt-hi-name">${esc(it.name)} <small>${esc(it.pattern)}${it.floorName ? ' ' + esc(it.floorName) : ''}</small></span>
-                                    <span class="pg-pt-hi-val pos pg-mono">${fmtDelta(it.delta)}</span>
-                                </button>`).join('')}</div>` : `<p class="pg-pt-empty-mini">물렙 판정 곡이 없습니다.</p>`}
-                        </div>
-                    </div>
-
                     ${(aff.strengths.length || aff.weaknesses.length) ? `
                     <div class="pg-pt-tags-box">
                         <div class="pg-pt-tags-col">
-                            <span class="pg-pt-tags-title pos">강점 태그 · 중앙 Δ (클릭해 필터)</span>
+                            <span class="pg-pt-tags-title pos">강점 태그 · 물렙 경향</span>
                             <div class="pg-pt-tag-chips">
                                 ${aff.strengths.length ? aff.strengths.map(t => `
                                     <button type="button" class="pg-pt-tag-chip pos${state.tagFilter === t.tag ? ' active' : ''}" data-pt-tag="${esc(t.tag)}">
-                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.medianDelta)}</span> <small>(${t.count})</small>
+                                        #${esc(t.tag)} <small>(${t.count})</small>
                                     </button>`).join('') : `<span class="pg-pt-empty-mini">해당 없음</span>`}
                             </div>
                         </div>
                         <div class="pg-pt-tags-col">
-                            <span class="pg-pt-tags-title neg">약점 태그 · 중앙 Δ (클릭해 필터)</span>
+                            <span class="pg-pt-tags-title neg">약점 태그 · 불렙 경향</span>
                             <div class="pg-pt-tag-chips">
                                 ${aff.weaknesses.length ? aff.weaknesses.map(t => `
                                     <button type="button" class="pg-pt-tag-chip neg${state.tagFilter === t.tag ? ' active' : ''}" data-pt-tag="${esc(t.tag)}">
-                                        #${esc(t.tag)} <span class="pg-mono">${fmtDelta(t.medianDelta)}</span> <small>(${t.count})</small>
+                                        #${esc(t.tag)} <small>(${t.count})</small>
                                     </button>`).join('') : `<span class="pg-pt-empty-mini">해당 없음</span>`}
                             </div>
                         </div>
                     </div>` : ''}
                 </div>
 
-                <!-- 필터 · 뷰 전환 바 -->
                 <div class="pg-pt-toolbar">
-                    <div class="seg" role="radiogroup" aria-label="서열표 보기 방식">
-                        <label><input type="radio" name="pg-pt-view" value="bands" ${state.viewMode === 'bands' ? 'checked' : ''} /><span>불렙 ↔ 물렙 5단</span></label>
-                        <label><input type="radio" name="pg-pt-view" value="floors" ${state.viewMode === 'floors' ? 'checked' : ''} /><span>체감 층수 재배치</span></label>
-                    </div>
-
-                    <div class="pg-pt-pat-filters" role="group" aria-label="패턴 필터">
-                        ${['ALL', 'SC', 'MX', 'HD', 'NM'].filter(p => p === 'ALL' || patCounts[p] > 0).map(p => `
-                            <button type="button" class="pg-pt-filter-chip${state.patFilter === p ? ' active' : ''}" data-pt-pat="${p}">
-                                ${p === 'ALL' ? '전체' : p} <small>${patCounts[p]}</small>
-                            </button>`).join('')}
-                    </div>
-
                     ${floorOpts.length ? `
                     <div class="pg-pt-floor-range">
-                        <select id="pg-pt-fmin" aria-label="최소 층수">
+                        <select id="pg-pt-fmin" aria-label="최소 체감 층수">
                             <option value="">최소 층</option>
                             ${floorOpts.map(([f, name]) => `<option value="${f}" ${String(state.floorMin) === String(f) ? 'selected' : ''}>${esc(name)}층</option>`).join('')}
                         </select>
                         <span>~</span>
-                        <select id="pg-pt-fmax" aria-label="최대 층수">
+                        <select id="pg-pt-fmax" aria-label="최대 체감 층수">
                             <option value="">최대 층</option>
                             ${floorOpts.map(([f, name]) => `<option value="${f}" ${String(state.floorMax) === String(f) ? 'selected' : ''}>${esc(name)}층</option>`).join('')}
                         </select>
@@ -688,20 +562,17 @@
 
                     <input type="text" id="pg-pt-search" class="pg-pt-search" placeholder="곡 제목 검색…" value="${esc(state.search)}" aria-label="곡 제목 검색" />
 
-                    ${state.viewMode === 'floors' ? `
-                        <label class="pg-pt-check"><input type="checkbox" id="pg-pt-only-shifted" ${state.onlyShifted ? 'checked' : ''} /><span>이동한 곡만</span></label>
-                    ` : ''}
+                    <label class="pg-pt-check"><input type="checkbox" id="pg-pt-only-shifted" ${state.onlyShifted ? 'checked' : ''} /><span>이동한 곡만</span></label>
 
                     ${state.tagFilter ? `
                         <button type="button" class="pg-pt-active-tag" id="pg-pt-clear-tag">#${esc(state.tagFilter)} ✕</button>
                     ` : ''}
                 </div>
 
-                <!-- 서열표 본문 -->
                 <div class="pg-pt-board-wrap">
                     ${filtered.length
-                        ? (state.viewMode === 'floors' ? renderFloorsBoard(filtered) : renderBandsBoard(filtered))
-                        : `<div class="pg-empty-result"><p>선택한 필터 조건에 맞는 채보가 없습니다.</p></div>`}
+                        ? renderFloorsBoard(filtered)
+                        : `<div class="pg-empty-result"><p>선택한 조건에 맞는 SC ${MIN_SC_LEVEL}+ 채보가 없습니다.</p></div>`}
                 </div>
             `;
 
@@ -709,21 +580,6 @@
         }
 
         function bindStageEvents(filtered) {
-            stageEl.querySelectorAll('input[name="pg-pt-view"]').forEach(r => {
-                r.addEventListener('change', () => {
-                    if (!r.checked) return;
-                    state.viewMode = r.value === 'floors' ? 'floors' : 'bands';
-                    renderStage();
-                });
-            });
-
-            stageEl.querySelectorAll('[data-pt-pat]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    state.patFilter = btn.dataset.ptPat;
-                    renderStage();
-                });
-            });
-
             stageEl.querySelectorAll('[data-pt-tag]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const tag = btn.dataset.ptTag;
@@ -759,13 +615,6 @@
             const shiftedEl = document.getElementById('pg-pt-only-shifted');
             if (shiftedEl) shiftedEl.addEventListener('change', () => { state.onlyShifted = shiftedEl.checked; renderStage(); });
 
-            stageEl.querySelectorAll('[data-pt-expand]').forEach(btn => {
-                btn.addEventListener('click', () => { state.expandedBands.add(btn.dataset.ptExpand); renderStage(); });
-            });
-            stageEl.querySelectorAll('[data-pt-collapse]').forEach(btn => {
-                btn.addEventListener('click', () => { state.expandedBands.delete(btn.dataset.ptCollapse); renderStage(); });
-            });
-
             stageEl.querySelectorAll('[data-pt-key]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const key = btn.dataset.ptKey;
@@ -795,7 +644,7 @@
             if (copyBtn) copyBtn.addEventListener('click', () => handleExport('copy', copyBtn));
         }
 
-        /* ── 곡 상세 모달 (+ 온디맨드 전체 티어 99% 맥콤 통계) ── */
+        /* ── 곡 상세 모달 (클릭 시 세부 수치 + 로페봇 태그 + 전체 티어 99% 맥콤률) ── */
         function closeDetailModal() {
             if (modalEl) modalEl.hidden = true;
         }
@@ -803,10 +652,9 @@
         function openDetailModal(item) {
             if (!modalEl || !modalBody) return;
             const jSrc = getJacketSrc(item);
-            const { va, lope } = getSongTagsBySource(item);
+            const lopeTags = getLopeOnlyTags(item);
             const myTierName = state.result?.tierInfo?.tier?.name || '';
 
-            // 분포 막대 위치 계산 (min~max 또는 myScore 포함 범위)
             const lo = Math.min(item.peerMin, item.myScore);
             const hi = Math.max(item.peerMax, item.myScore, lo + 0.1);
             const toPct = v => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
@@ -825,11 +673,11 @@
                     <div class="pg-pt-detail-info">
                         <div class="pg-pt-detail-badges">
                             <span class="pg-pt-hero-btn btn-${item.button}">${item.button}B</span>
-                            <span class="pg-pt-pat pat-${item.pattern}">${esc(item.pattern)}${item.level ? ' ' + item.level : ''}</span>
+                            <span class="pg-pt-pat pat-SC">SC ${item.level}</span>
                             <span class="pg-pt-band-pill tone-${item.band}">${esc(formatBandBadge(item.band))}</span>
                         </div>
                         <h3 class="pg-pt-detail-title">${esc(item.name)}</h3>
-                        <p class="pg-pt-detail-sub">${esc(formatShiftText(item))} · 동티어 표본 ${item.peerCount}명 중 ${rankText}</p>
+                        <p class="pg-pt-detail-sub">${esc(formatShiftDetail(item))} · 동티어 표본 ${item.peerCount}명 중 ${rankText}</p>
                         <div class="pg-pt-detail-actions">
                             <button type="button" class="secondary" id="pg-pt-open-floor">층수 측정기에서 보기</button>
                         </div>
@@ -856,10 +704,9 @@
                     </div>
                 </div>
 
-                ${(va.length || lope.length) ? `
+                ${lopeTags.length ? `
                 <div class="pg-pt-detail-tags">
-                    ${va.map(t => `<span class="pg-qtag va">#${esc(t)}</span>`).join('')}
-                    ${lope.map(t => `<span class="pg-qtag lope">#${esc(t)}</span>`).join('')}
+                    ${lopeTags.map(t => `<span class="pg-qtag lope">#${esc(t)}</span>`).join('')}
                 </div>` : ''}
 
                 <div class="pg-pt-tierstat-box" id="pg-pt-tierstat-box">
@@ -890,7 +737,7 @@
                 const target = document.getElementById('pg-pt-tierstat-box');
                 if (!target) return;
                 if (!data || !Array.isArray(data.stats) || !data.stats.length) {
-                    target.innerHTML = `<div class="pg-pt-tierstat-head">전체 티어별 99% 맥스콤보 달성률</div><p class="pg-pt-empty-mini">해당 패턴의 전체 티어 통계가 제공되지 않습니다. (SC 1~15 / 일반 9~15 지원)</p>`;
+                    target.innerHTML = `<div class="pg-pt-tierstat-head">전체 티어별 99% 맥스콤보 달성률</div><p class="pg-pt-empty-mini">해당 패턴의 전체 티어 통계가 제공되지 않습니다.</p>`;
                     return;
                 }
                 const rows = data.stats.filter(s => s && Number(s.count) > 0);

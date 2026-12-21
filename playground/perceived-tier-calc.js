@@ -207,6 +207,8 @@
     function analyzePerceivedTiers(myRecords, peerStatsMap, floorsList, opts = {}) {
         const minPeers = clamp(Math.round(Number(opts.minPeers) || DEFAULT_MIN_PEERS), 1, 50);
         const button = Number(opts.button) || 6;
+        const onlyPattern = opts.onlyPattern ? normPat(opts.onlyPattern) : '';
+        const minLevel = Number.isFinite(Number(opts.minLevel)) ? Number(opts.minLevel) : 0;
         const floors = Array.isArray(floorsList)
             ? floorsList.filter(f => f && Number.isFinite(Number(f.floor))).slice().sort((a, b) => a.floor - b.floor)
             : [];
@@ -220,14 +222,16 @@
             const pat = normPat(r.pattern);
             const title = Number(r.title);
             const score = Number(r.score);
+            const level = Number(r.level) || 0;
             if (!pat || !Number.isFinite(title) || !Number.isFinite(score) || score < 0 || score > 100) continue;
+            if (onlyPattern && pat !== onlyPattern) continue;
+            if (minLevel > 0 && level < minLevel) continue;
 
             const key = `${title}|${pat}`;
             const peer = peerStatsMap instanceof Map ? peerStatsMap.get(key) : peerStatsMap?.[key];
             const maxCombo = r.maxCombo === true || r.maxCombo === 1 || r.maxCombo === '1';
             const floor = (r.floor !== null && r.floor !== undefined && Number.isFinite(Number(r.floor))) ? Number(r.floor) : null;
             const floorName = r.floorName ? String(r.floorName) : (floor !== null ? String(floor) : '');
-            const level = Number(r.level) || 0;
 
             const baseItem = {
                 key,
