@@ -49,6 +49,51 @@ async function test(name, run) {
         ctx.VMH.Tabs.follow('floor'); assert.equal(ctx.VMH.Tabs.active, 'floor');
         assert.equal(panels[0].hidden, true); assert.equal(panels[1].hidden, false);
     });
+    await test('그룹 탭 전환은 마지막 세부 탭을 기억하고 세부 탭 바를 동기화한다', () => {
+        const makeEl = (dataset) => {
+            const cls = new Set(), attrs = {}, listeners = {};
+            return {
+                dataset, hidden: false, attrs, listeners,
+                classList: { toggle: (c, on) => on ? cls.add(c) : cls.delete(c), contains: c => cls.has(c) },
+                setAttribute: (k, v) => { attrs[k] = String(v); },
+                addEventListener: (k, fn) => { listeners[k] = fn; }
+            };
+        };
+        const panels = ['match', 'floor', 'tier', 'scan', 'bot', 'perceived'].map(tabPanel => makeEl({ tabPanel }));
+        const groups = [
+            makeEl({ tabGroup: 'vmh', tabMembers: 'match,floor,tier' }),
+            makeEl({ tabGroup: 'auto', tabMembers: 'scan,bot' })
+        ];
+        const subbars = [makeEl({ subtabGroup: 'vmh' }), makeEl({ subtabGroup: 'auto' })];
+        const btns = ['match', 'floor', 'tier', 'scan', 'bot', 'perceived'].map(tabBtn => makeEl({ tabBtn }));
+        const ctx = context({
+            location: { hash: '#floor' }, localStorage: { getItem: () => null },
+            document: {
+                body: { dataset: {} }, getElementById: () => null, addEventListener() {},
+                querySelectorAll: s => s === '[data-tab-panel]' ? panels
+                    : s === '[data-tab-group]' ? groups
+                    : s === '[data-subtab-group]' ? subbars
+                    : s === '[data-tab-btn]' ? btns : []
+            }
+        });
+        vm.runInContext(read('lib/tabs.js'), ctx);
+        ctx.VMH.Tabs.init();
+        assert.equal(ctx.VMH.Tabs.active, 'floor');
+        assert.equal(ctx.VMH.Tabs.activeGroup, 'vmh');
+        assert.equal(subbars[0].hidden, false); assert.equal(subbars[1].hidden, true);
+        assert.equal(groups[0].classList.contains('active'), true);
+        groups[1].listeners.click();
+        assert.equal(ctx.VMH.Tabs.active, 'scan');
+        assert.equal(subbars[0].hidden, true); assert.equal(subbars[1].hidden, false);
+        ctx.VMH.Tabs.show('bot');
+        ctx.VMH.Tabs.show('perceived');
+        assert.equal(ctx.VMH.Tabs.activeGroup, null);
+        assert.equal(subbars[0].hidden, true); assert.equal(subbars[1].hidden, true);
+        groups[0].listeners.click();
+        assert.equal(ctx.VMH.Tabs.active, 'floor'); // 마지막 세부 탭 복원
+        groups[1].listeners.click();
+        assert.equal(ctx.VMH.Tabs.active, 'bot');   // 마지막 세부 탭 복원
+    });
     await test('기존 846곡 해시 적재와 잘못된 해시의 원자적 거절', () => {
         const ctx = context({ atob, Uint8Array });
         vm.runInContext(read('lib/imghash.js') + read('lib/song-db.js'), ctx);

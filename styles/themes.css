@@ -42,8 +42,11 @@
 :root[data-theme="light"] .primary:hover:not(:disabled) { background: var(--accent-indigo); border-color: var(--accent-indigo); color: #fff; }
 :root[data-theme="light"] .tab-btn.active,
 :root[data-theme="light"] .tab-btn.active:hover:not(:disabled),
+:root[data-theme="light"] .subtab-btn.active,
+:root[data-theme="light"] .subtab-btn.active:hover:not(:disabled),
 :root[data-theme="light"] .seg input:checked + span { background: var(--accent-blue); color: #fff; }
 :root[data-theme="light"] .tab-btn:hover:not(.active),
+:root[data-theme="light"] .subtab-btn:hover:not(.active),
 :root[data-theme="light"] .seg label:hover span { color: #0e7490; }
 :root[data-theme="light"] .help-index button:hover,
 :root[data-theme="light"] .help-index button:focus-visible { background: #cffafe; border-color: #67e8f9; color: #0e7490; }

@@ -259,6 +259,11 @@
         const runBtn = document.getElementById('pg-pt-run');
         const refreshBtn = document.getElementById('pg-pt-refresh');
         const cancelBtn = document.getElementById('pg-pt-cancel');
+        const barEl = document.getElementById('pg-pt-bar');
+        const barCollapsedEl = document.getElementById('pg-pt-bar-collapsed');
+        const barSummaryEl = document.getElementById('pg-pt-bar-summary');
+        const barExpandBtn = document.getElementById('pg-pt-bar-expand');
+        const barCollapseBtn = document.getElementById('pg-pt-bar-collapse');
         const statusEl = document.getElementById('pg-pt-status');
         const progressWrap = document.getElementById('pg-pt-progress-wrap');
         const progressFill = document.getElementById('pg-pt-progress-fill');
@@ -284,6 +289,18 @@
         };
 
         let cooldownTimer = null;
+        let mobileBarCollapsed = false;
+
+        function setMobileBarCollapsed(collapsed) {
+            mobileBarCollapsed = !!collapsed && !!state.result && !state.running;
+            if (barEl) barEl.classList.toggle('is-mobile-collapsed', mobileBarCollapsed);
+            if (barCollapsedEl) barCollapsedEl.hidden = !mobileBarCollapsed;
+            if (barCollapseBtn) barCollapseBtn.hidden = !state.result || state.running || mobileBarCollapsed;
+            if (barSummaryEl && state.result) {
+                const sampleCount = state.result.peerMeta?.fetchedCount || Calc.DEFAULT_SAMPLE_SIZE;
+                barSummaryEl.textContent = `${state.result.dj} · ${state.result.button}B · 표본 ${sampleCount}명`;
+            }
+        }
 
         function syncDefaultDj() {
             if (!djInput || djInput.value.trim()) return;
@@ -343,6 +360,7 @@
             if (djInput) djInput.disabled = on;
             sampleRadios.forEach(r => { r.disabled = on; });
             btnChips.forEach(b => { b.disabled = on; });
+            if (on) setMobileBarCollapsed(false);
             updateRefreshButton();
             if (!on) setProgress(null, '');
         }
@@ -520,6 +538,8 @@
                         : `${state.result.dj} (${button}B) 표본 수집 및 로컬 저장 완료`,
                     'ok'
                 );
+                state.running = false;
+                setMobileBarCollapsed(true);
                 renderStage();
             } catch (e) {
                 if (e && e.aborted) {
@@ -938,6 +958,8 @@
 
         if (runBtn) runBtn.addEventListener('click', () => runAnalysis(false));
         if (refreshBtn) refreshBtn.addEventListener('click', () => runAnalysis(true));
+        if (barExpandBtn) barExpandBtn.addEventListener('click', () => setMobileBarCollapsed(false));
+        if (barCollapseBtn) barCollapseBtn.addEventListener('click', () => setMobileBarCollapsed(true));
         if (djInput) djInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !state.running) runAnalysis(false); });
         if (cancelBtn) cancelBtn.addEventListener('click', () => {
             if (!state.running) return;

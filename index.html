@@ -13,25 +13,23 @@
 
   <!-- 기능별 스타일시트 (토큰 → 기반 → 탭별 → 라이트 테마 순서) -->
   <link rel="stylesheet" href="styles/tokens.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/base.css?v=20261220-r8" />
+  <link rel="stylesheet" href="styles/base.css?v=20261221-r7" />
   <link rel="stylesheet" href="styles/match.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/floor.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/tier.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/scan.css?v=20261220-r8" />
   <link rel="stylesheet" href="styles/bot.css?v=20261220-r8" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261221-r5" />
-  <link rel="stylesheet" href="styles/themes.css?v=20261221-r5" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261221-r7" />
+  <link rel="stylesheet" href="styles/themes.css?v=20261221-r7" />
 </head>
 
 <body>
 <header>
   <h1>버망호 도우미</h1>
   <div class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab-btn="match" role="tab" aria-selected="true">매칭 도우미</button>
-    <button class="tab-btn" data-tab-btn="floor" role="tab" aria-selected="false">층수 측정기</button>
-    <button class="tab-btn" data-tab-btn="tier" role="tab" aria-selected="false">티어별 난이도</button>
-    <button class="tab-btn" data-tab-btn="scan" role="tab" aria-selected="false">성과 스캔</button>
-    <button class="tab-btn" data-tab-btn="bot" role="tab" aria-selected="false">방장 봇</button>
+    <button class="tab-btn active" data-tab-group="vmh" data-tab-members="match,floor,tier" role="tab" aria-selected="true">버망호 도우미</button>
+    <button class="tab-btn" data-tab-group="auto" data-tab-members="scan,bot" role="tab" aria-selected="false">자동화 도구</button>
+    <button class="tab-btn" data-tab-btn="perceived" role="tab" aria-selected="false">체감 서열표</button>
     <button class="tab-btn" data-tab-btn="playground" role="tab" aria-selected="false">놀이터</button>
     <button class="tab-btn" data-tab-btn="options" role="tab" aria-selected="false">옵션</button>
     <button class="tab-btn" data-tab-btn="help" role="tab" aria-selected="false">도움말</button>
@@ -47,6 +45,19 @@
     </div>
   </div>
 </header>
+<nav class="subtab-nav" data-subtab-group="vmh" aria-label="버망호 도우미 세부 탭">
+  <div class="subtabs" role="tablist">
+    <button type="button" class="subtab-btn active" data-tab-btn="match" role="tab" aria-selected="true">매칭 도우미</button>
+    <button type="button" class="subtab-btn" data-tab-btn="floor" role="tab" aria-selected="false">층수 측정기</button>
+    <button type="button" class="subtab-btn" data-tab-btn="tier" role="tab" aria-selected="false">티어별 난이도</button>
+  </div>
+</nav>
+<nav class="subtab-nav" data-subtab-group="auto" aria-label="자동화 도구 세부 탭" hidden>
+  <div class="subtabs" role="tablist">
+    <button type="button" class="subtab-btn" data-tab-btn="scan" role="tab" aria-selected="false">성과 스캔</button>
+    <button type="button" class="subtab-btn" data-tab-btn="bot" role="tab" aria-selected="false">방장 봇</button>
+  </div>
+</nav>
 <div data-tab-panel="match">
 <main>
   <div class="top-grid">
@@ -417,21 +428,70 @@
 </div>
 
 <!-- ── 놀이터 탭 ─────────────────
-     1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
-     2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
-     3) 내 체감 서열표: 동티어 최근 활동 유저 표본과 비교해 불렙/물렙·체감 층수·태그 성향 분석
-     결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground/*.js. -->
-<div data-tab-panel="playground" hidden>
+<!-- ── 체감 서열표 탭 (독립 메인 탭) ─────────────────
+     동티어 최근 활동 유저 표본(100명+, LocalStorage 저장/10분 쿨타임)과 비교해 체감 층수 재배치 서열표·로페봇 태그 성향 제공. -->
+<div data-tab-panel="perceived" hidden>
 <main>
-  <section class="card pg-card">
-    <div class="card-head pg-head-bar">
-      <div class="pg-subtabs" role="tablist" aria-label="놀이터 기능 선택">
-        <button type="button" class="pg-subtab active" data-pg-mode="jacket" role="tab" aria-selected="true">🖼️ 닮은 자켓 찾기</button>
-        <button type="button" class="pg-subtab" data-pg-mode="tagquiz" role="tab" aria-selected="false">🏷️ 태그 채보 맞추기</button>
-        <button type="button" class="pg-subtab" data-pg-mode="perceived" role="tab" aria-selected="false">📊 내 체감 서열표</button>
+  <section class="card pg-card" id="pg-panel-perceived">
+    <div id="pg-pt-bar-collapsed" class="pg-pt-bar-collapsed" hidden>
+      <span id="pg-pt-bar-summary" class="pg-pt-bar-summary"></span>
+      <button id="pg-pt-bar-expand" class="secondary" type="button">설정 변경</button>
+    </div>
+
+    <div id="pg-pt-bar" class="pg-pt-bar">
+      <div class="pg-pt-field pg-pt-field-dj">
+        <label class="pg-quiz-label" for="pg-pt-dj">V-ARCHIVE DJ 이름</label>
+        <input type="text" id="pg-pt-dj" placeholder="닉네임 입력" autocomplete="off" />
+      </div>
+      <div class="pg-pt-field">
+        <span class="pg-quiz-label">버튼</span>
+        <div class="pg-btn-toggles" role="group" aria-label="분석 버튼 선택">
+          <button type="button" class="pg-btn-chip" data-pt-btn="4" data-qbtn="4B" aria-pressed="false">4B</button>
+          <button type="button" class="pg-btn-chip" data-pt-btn="5" data-qbtn="5B" aria-pressed="false">5B</button>
+          <button type="button" class="pg-btn-chip active" data-pt-btn="6" data-qbtn="6B" aria-pressed="true">6B</button>
+          <button type="button" class="pg-btn-chip" data-pt-btn="8" data-qbtn="8B" aria-pressed="false">8B</button>
+        </div>
+      </div>
+      <div class="pg-pt-field">
+        <span class="pg-quiz-label">동티어 표본</span>
+        <div class="seg pg-pt-sample-seg" role="radiogroup" aria-label="동티어 표본 수">
+          <label><input type="radio" name="pg-pt-sample" value="100" checked /><span>100명</span></label>
+          <label><input type="radio" name="pg-pt-sample" value="150" /><span>150명</span></label>
+          <label><input type="radio" name="pg-pt-sample" value="200" /><span>200명</span></label>
+        </div>
+      </div>
+      <div class="pg-pt-actions">
+        <button id="pg-pt-refresh" class="secondary" type="button" hidden>표본 새로 수집</button>
+        <button id="pg-pt-run" class="primary" type="button">분석 시작</button>
+        <button id="pg-pt-cancel" class="danger" type="button" hidden>중단</button>
+        <button id="pg-pt-bar-collapse" class="secondary pg-pt-bar-collapse" type="button" hidden>접기</button>
       </div>
     </div>
 
+    <div id="pg-pt-progress-wrap" class="pg-pt-progress-wrap" hidden>
+      <div class="pg-bar"><div id="pg-pt-progress-fill" class="pg-bar-fill" style="width:0%"></div></div>
+      <p id="pg-pt-progress-text" class="pg-pt-progress-text"></p>
+    </div>
+
+    <p id="pg-pt-status" class="pg-status" role="status" aria-live="polite"></p>
+    <div id="pg-pt-stage" class="pg-pt-stage"></div>
+  </section>
+</main>
+</div>
+
+<!-- ── 놀이터 탭 ─────────────────
+     1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
+     2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
+     결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground/*.js. -->
+<div data-tab-panel="playground" hidden>
+  <nav class="subtab-nav" aria-label="놀이터 세부 탭">
+    <div class="subtabs" role="tablist">
+      <button type="button" class="subtab-btn active" data-pg-mode="jacket" role="tab" aria-selected="true">🖼️ 닮은 자켓 찾기</button>
+      <button type="button" class="subtab-btn" data-pg-mode="tagquiz" role="tab" aria-selected="false">🏷️ 태그 채보 맞추기</button>
+    </div>
+  </nav>
+<main>
+  <section class="card pg-card">
     <!-- ── 서브 1: 닮은 자켓 찾기 ── -->
     <div id="pg-panel-jacket">
       <div class="pg-layout">
@@ -504,46 +564,6 @@
 
       <p id="pg-quiz-status" class="pg-status" role="status"></p>
       <div id="pg-quiz-stage" class="pg-quiz-stage"></div>
-    </div>
-
-    <!-- ── 서브 3: 내 체감 서열표 (동티어 최근 활동 유저 표본 비교) ── -->
-    <div id="pg-panel-perceived" hidden>
-      <div class="pg-pt-bar">
-        <div class="pg-pt-field pg-pt-field-dj">
-          <label class="pg-quiz-label" for="pg-pt-dj">V-ARCHIVE DJ 이름</label>
-          <input type="text" id="pg-pt-dj" placeholder="닉네임 입력" autocomplete="off" />
-        </div>
-        <div class="pg-pt-field">
-          <span class="pg-quiz-label">버튼</span>
-          <div class="pg-btn-toggles" role="group" aria-label="분석 버튼 선택">
-            <button type="button" class="pg-btn-chip" data-pt-btn="4" data-qbtn="4B" aria-pressed="false">4B</button>
-            <button type="button" class="pg-btn-chip" data-pt-btn="5" data-qbtn="5B" aria-pressed="false">5B</button>
-            <button type="button" class="pg-btn-chip active" data-pt-btn="6" data-qbtn="6B" aria-pressed="true">6B</button>
-            <button type="button" class="pg-btn-chip" data-pt-btn="8" data-qbtn="8B" aria-pressed="false">8B</button>
-          </div>
-        </div>
-        <div class="pg-pt-field">
-          <span class="pg-quiz-label">동티어 표본</span>
-          <div class="seg pg-pt-sample-seg" role="radiogroup" aria-label="동티어 표본 수">
-            <label><input type="radio" name="pg-pt-sample" value="100" checked /><span>100명</span></label>
-            <label><input type="radio" name="pg-pt-sample" value="150" /><span>150명</span></label>
-            <label><input type="radio" name="pg-pt-sample" value="200" /><span>200명</span></label>
-          </div>
-        </div>
-        <div class="pg-pt-actions">
-          <button id="pg-pt-refresh" class="secondary" type="button" hidden>표본 새로 수집</button>
-          <button id="pg-pt-run" class="primary" type="button">분석 시작</button>
-          <button id="pg-pt-cancel" class="danger" type="button" hidden>중단</button>
-        </div>
-      </div>
-
-      <div id="pg-pt-progress-wrap" class="pg-pt-progress-wrap" hidden>
-        <div class="pg-bar"><div id="pg-pt-progress-fill" class="pg-bar-fill" style="width:0%"></div></div>
-        <p id="pg-pt-progress-text" class="pg-pt-progress-text"></p>
-      </div>
-
-      <p id="pg-pt-status" class="pg-status" role="status" aria-live="polite"></p>
-      <div id="pg-pt-stage" class="pg-pt-stage"></div>
     </div>
   </section>
 </main>
@@ -681,6 +701,7 @@
       <button data-help-go="help-memo">패턴 메모</button>
       <button data-help-go="help-tier">티어별 난이도</button>
       <button data-help-go="help-scan">성과 스캔</button>
+      <button data-help-go="help-perceived">체감 서열표</button>
       <button data-help-go="help-playground">놀이터</button>
       <button data-help-go="help-etc">기타</button>
     </div>
@@ -689,13 +710,11 @@
   <section class="card help-section" id="help-tabs">
     <h3>탭 구성</h3>
     <ul class="help-list">
-      <li><b>매칭 도우미:</b> 참가자 명단, 우선순위 대기열, 대진 기록을 관리합니다.</li>
-      <li><b>층수 측정기:</b> 밴픽 및 선곡 화면을 인식하여 난이도별 층수 정보를 표시합니다.</li>
-      <li><b>티어별 난이도:</b> 세부 티어별 출현 난이도 차트를 확인하고 공지 문구를 복사합니다.</li>
-      <li><b>성과 스캔:</b> 인게임 컬렉션 점수를 스캔하여 V-ARCHIVE에 업로드합니다.</li>
-      <li><b>방장 봇:</b> 봇 계정이 방장이 되면 매칭 1순위에게 방장을 자동 위임합니다.</li>
-      <li><b>놀이터:</b> 닮은 자켓 찾기, SC 패턴 태그 퀴즈, 동티어 표본 비교 기반 <b>내 체감 서열표</b>를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
-      <li><b>옵션:</b> 매칭 규칙, 가중치, 화면 공유 대상, 알림을 설정합니다.</li>
+      <li><b>버망호 도우미:</b> <b>매칭 도우미</b>(참가자 명단·우선순위·대진), <b>층수 측정기</b>(밴픽·선곡 층수 인식), <b>티어별 난이도</b>(세부 티어 난이도 차트·복사)를 세부 탭으로 제공합니다.</li>
+      <li><b>자동화 도구:</b> <b>성과 스캔</b>(인게임 MUSIC DATA 스캔·V-ARCHIVE 업로드)과 <b>방장 봇</b>(자동 방장 위임·레디·채팅 응답)을 세부 탭으로 묶어 제공합니다.</li>
+      <li><b>체감 서열표:</b> 동티어 표본(100명+)과 내 기록을 비교해 체감 층수 재배치 서열표와 로페봇 패턴 성향을 시각화합니다.</li>
+      <li><b>놀이터:</b> <b>닮은 자켓 찾기</b>와 <b>태그 채보 맞추기</b>를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
+      <li><b>옵션:</b> 매칭 규칙, 가중치, 화면 공유 대상, 알림, 성과 스캔 설정을 관리합니다.</li>
       <li><b>상태 유지:</b> 탭을 전환해도 모든 데이터와 백그라운드 인식이 유지됩니다.</li>
     </ul>
   </section>
@@ -830,17 +849,20 @@
     </details>
   </section>
 
+  <section class="card help-section" id="help-perceived">
+    <h3>체감 서열표</h3>
+    <ul class="help-list">
+      <li><b>분석 방식:</b> V-ARCHIVE 최근 활동 유저 중 동티어 표본(100명 이상)과 내 층수 배정 전체 기록을 비교해 <b>체감 층수 재배치 서열표</b>를 만들어 줍니다.</li>
+      <li><b>로컬 저장 &amp; 쿨타임:</b> 한 번 수집한 버튼별 동티어 표본은 브라우저(LocalStorage)에 저장되어 언제든 즉시 재계산할 수 있으며, 표본 재수집에는 10분 쿨타임이 적용됩니다.</li>
+      <li><b>표시 방식:</b> 각 채보는 패턴명과 층수 이동만 간결하게 표시되며, 강점·약점 성향은 로페봇 패턴 특징 태그 기준으로 집계합니다. 곡을 클릭하면 상세 분포와 티어별 99% 맥스콤보 달성률을 볼 수 있습니다.</li>
+    </ul>
+  </section>
+
   <section class="card help-section" id="help-playground">
     <h3>놀이터</h3>
     <ul class="help-list">
       <li><b>닮은 자켓 찾기:</b> 이미지를 올리면 정사각형으로 크롭해 전체 DJMAX 자켓 중 해밍 일치도가 가장 높은 곡을 찾아줍니다.</li>
       <li><b>태그 채보 맞추기:</b> V-ARCHIVE·로페봇 합산 태그가 3개 이상인 SC 채보를 보고 곡을 맞추는 5지선다 퀴즈입니다.</li>
-      <li><b>내 체감 서열표:</b> V-ARCHIVE 최근 활동 유저 중 동티어 표본(100명 이상)과 내 층수 배정 전체 기록을 비교해 <b>체감 층수 재배치 서열표</b>를 만들어 줍니다.
-        <ul>
-          <li><b>로컬 저장 &amp; 쿨타임:</b> 한 번 수집한 버튼별 동티어 표본은 브라우저(LocalStorage)에 저장되어 언제든 즉시 재계산할 수 있으며, 표본 재수집에는 10분 쿨타임이 적용됩니다.</li>
-          <li><b>표시 방식:</b> 각 채보는 패턴명과 층수 이동만 간결하게 표시되며, 강점·약점 성향은 로페봇 패턴 특징 태그 기준으로 집계합니다. 곡을 클릭하면 상세 분포와 티어별 99% 맥스콤보 달성률을 볼 수 있습니다.</li>
-        </ul>
-      </li>
     </ul>
   </section>
 
@@ -872,7 +894,7 @@
 <script src="lib/game-rect.js?v=20261220-r8"></script>
 <script src="lib/screen-capture.js?v=20261220-r8"></script>
 <script src="lib/capture-hub.js?v=20261220-r8"></script>
-<script src="lib/tabs.js?v=20261220-r8"></script>
+<script src="lib/tabs.js?v=20261221-r7"></script>
 <script src="lib/notify.js?v=20261220-r8"></script>
 <script src="lib/popup.js?v=20261220-r8"></script>
 <script src="lib/vision/plate-level.js?v=20261220-r8"></script>
@@ -923,11 +945,11 @@
 <script src="bot/ui.js?v=20261220-r8"></script>
 <script src="bot/index.js?v=20261220-r8"></script>
 
-<!-- 놀이터 — lib/imghash.js와 lib/song-db.js · floor/* 다음이어야 한다 -->
+<!-- 놀이터 & 체감 서열표 — lib/imghash.js와 lib/song-db.js · floor/* 다음이어야 한다 -->
 <script src="playground/jacket-match.js?v=20261220-r8"></script>
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
 <script src="playground/perceived-tier-calc.js?v=20261221-r5"></script>
-<script src="playground/perceived-tier.js?v=20261221-r6"></script>
-<script src="playground/app.js?v=20261221-r1"></script>
+<script src="playground/perceived-tier.js?v=20261221-r7"></script>
+<script src="playground/app.js?v=20261221-r7"></script>
 </body>
 </html>
