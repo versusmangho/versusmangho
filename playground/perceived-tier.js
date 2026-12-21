@@ -166,19 +166,18 @@
         });
         const sections = Array.from(byFloor.values())
             .sort((a, b) => b.floor - a.floor)
-            .slice(0, 16)
             .map(g => ({
                 title: g.name,
                 count: g.items.length,
-                items: g.items.slice().sort((a, b) => (b.shiftSteps - a.shiftSteps) || (a.z - b.z)).slice(0, 12)
+                items: g.items.slice().sort((a, b) => (b.shiftSteps - a.shiftSteps) || (a.z - b.z))
             }));
 
         if (!sections.length) throw new Error('내보낼 층수 항목이 없습니다.');
 
         const uniqueIds = Array.from(new Set(sections.flatMap(s => s.items.map(it => it.title))));
         const jacketMap = new Map();
-        for (let i = 0; i < uniqueIds.length; i += 6) {
-            const batch = uniqueIds.slice(i, i + 6);
+        for (let i = 0; i < uniqueIds.length; i += 10) {
+            const batch = uniqueIds.slice(i, i + 10);
             const urls = await Promise.all(batch.map(id => shared.fetchCorsJacketDataUrl(id)));
             batch.forEach((id, idx) => { if (urls[idx]) jacketMap.set(id, urls[idx]); });
         }
@@ -199,13 +198,13 @@
                 <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:10px;padding:10px 12px;">
                     <div style="font-size:11px;font-weight:800;color:#10b981;margin-bottom:6px;">강점 태그 · 물렙 경향</div>
                     <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                        ${aff.strengths.length ? aff.strengths.slice(0, 6).map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
+                        ${aff.strengths.length ? aff.strengths.map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,.16);color:${theme.light ? '#047857' : '#6ee7b7'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
                     </div>
                 </div>
                 <div style="background:${theme.cardBg};border:1px solid ${theme.border};border-radius:10px;padding:10px 12px;">
                     <div style="font-size:11px;font-weight:800;color:#ef4444;margin-bottom:6px;">약점 태그 · 불렙 경향</div>
                     <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                        ${aff.weaknesses.length ? aff.weaknesses.slice(0, 6).map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
+                        ${aff.weaknesses.length ? aff.weaknesses.map(t => `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(239,68,68,.16);color:${theme.light ? '#b91c1c' : '#fca5a5'};">#${esc(t.tag)}</span>`).join('') : `<span style="font-size:11px;color:${theme.textSub};">해당 없음</span>`}
                     </div>
                 </div>
             </div>` : ''}
@@ -227,8 +226,8 @@
                                 <div style="display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:8px;background:${theme.bg};border:1px solid ${theme.border};min-width:0;">
                                     ${jUrl ? `<img src="${jUrl}" style="width:32px;height:32px;border-radius:6px;object-fit:cover;flex-shrink:0;" />` : `<div style="width:32px;height:32px;border-radius:6px;background:${theme.border};flex-shrink:0;"></div>`}
                                     <div style="min-width:0;flex:1;">
-                                        <div style="font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.name)}</div>
-                                        <div style="font-size:10px;margin-top:2px;display:flex;align-items:center;gap:4px;">
+                                        <div style="font-size:11px;font-weight:700;line-height:1.25;word-break:break-word;">${esc(it.name)}</div>
+                                        <div style="font-size:10px;margin-top:2px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                                             <span style="padding:1px 4px;border-radius:4px;font-weight:800;font-size:9px;${patStyle}">${esc(it.pattern)} ${it.level}</span>
                                             <span style="font-weight:700;color:${shiftColor};">${esc(formatShiftShort(it))}</span>
                                         </div>
@@ -241,11 +240,12 @@
             <div style="margin-top:12px;text-align:right;font-size:11px;color:${theme.textSub};">버망호 도우미 · 내 체감 서열표</div>
         `;
 
-        const stamp = new Date().toISOString().slice(0, 10);
         return await shared.exportSheet(sheet, {
-            filename: `perceived-tier-${dj}-${button}B-${stamp}.png`,
             mode,
-            scale: 2
+            isLight: theme.light,
+            filenamePrefix: `체감서열표_${button}B`,
+            dj,
+            maxTallFor2x: 6000
         });
     }
 
