@@ -38,6 +38,28 @@ async function test(name, run) {
     catch (e) { failures++; console.error('FAIL ' + name + ': ' + e.message); }
 }
 (async () => {
+    await test('아트스타일은 기존 색상 모드와 별도로 복원되고 오래된 저장 이벤트도 최신 값을 따른다', () => {
+        const saved = new Map([['themeV1', 'light'], ['artStyleV1', 'invalid']]);
+        const dataset = {}, events = {};
+        const ctx = context({
+            localStorage: { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) },
+            document: { documentElement: { dataset }, readyState: 'loading', addEventListener() {},
+                getElementById: () => null, querySelectorAll: () => [] },
+            addEventListener: (name, cb) => { events[name] = cb; }
+        });
+        vm.runInContext(read('lib/theme.js'), ctx);
+        const theme = ctx.VMH.Theme;
+        assert.deepEqual(dataset, { theme: 'light', artStyle: 'vibe' });
+        theme.setArtStyle('rise'); theme.set('dark');
+        assert.equal(saved.get('artStyleV1'), 'rise'); assert.equal(saved.get('themeV1'), 'dark');
+        saved.set('artStyleV1', 'fable');
+        events.storage({ storageArea: ctx.localStorage, key: 'artStyleV1', newValue: 'legacy' });
+        assert.equal(theme.artStyle, 'fable');
+        saved.clear(); events.storage({ storageArea: ctx.localStorage, key: null });
+        assert.deepEqual(dataset, { theme: 'dark', artStyle: 'vibe' });
+        ctx.localStorage.setItem = () => { throw Error('quota'); };
+        theme.setArtStyle('clear'); assert.equal(dataset.artStyle, 'clear');
+    });
     await test('탭 주소와 잘못된 탭 호출은 선택자를 깨거나 본문을 숨기지 않는다', () => {
         const panels = ['match', 'floor'].map(tabPanel => ({ dataset: { tabPanel } }));
         const ctx = context({ location: { hash: '#\\' }, localStorage: { getItem: () => null },

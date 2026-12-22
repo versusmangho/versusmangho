@@ -23,15 +23,17 @@
         .queue { flex: 0 1 17em; }
         .q { display: grid; grid-template-columns: 1.3em minmax(0, 1fr) auto; align-items: center; gap: .45em; padding: .18em 0; }
         .q .rank { font-size: .8rem; color: #6b7280; text-align: right; }
-        .q.top .rank { color: #22d3ee; }
-        .q .who { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .9rem; font-weight: 600; }
+        .q.top .rank { color: #cb9bff; }
+        .q .who { display: flex; align-items: center; min-width: 0; white-space: nowrap; font-size: .9rem; font-weight: 600; }
+        .q .who > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .q .who .tag { flex: none; }
         .q .who img { height: 1.9em; width: auto; max-width: 100%; vertical-align: middle; border-radius: 4px; border: 1px solid #334155; }
         .q .score { font-size: .85rem; }
         .q .wait { font-size: .65rem; color: #94a3b8; margin-left: .3em; }
         .q.urgent .score, .q.urgent .wait { color: #fca5a5; }
         .q .tag { font-family: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', sans-serif; font-size: .6rem; font-weight: 700; padding: 0 .4em; border-radius: 999px; border: 1px solid #4ade80; color: #86efac; margin-left: .3em; vertical-align: middle; }
         :root[data-theme="light"] .q .rank, :root[data-theme="light"] .q .wait { color: #475b75; }
-        :root[data-theme="light"] .q.top .rank { color: #1d4ed8; }
+        :root[data-theme="light"] .q.top .rank { color: #7e22ce; }
         :root[data-theme="light"] .q.urgent .score, :root[data-theme="light"] .q.urgent .wait { color: #9f1239; }
         :root[data-theme="light"] .q .who img { border-color: #cbd5e1; }
         :root[data-theme="light"] .q .tag { color: #166534; border-color: #15803d; background: #dcfce7; }
@@ -42,14 +44,20 @@
     let lastLogSignature = null;
     let logCollapsible = null;
 
+    // 자동 인식이 대진을 기록하는 동안 손으로도 기록하면 같은 판이 두 번 쌓인다.
+    const recordLocked = () => !!window.VMH.CaptureHub?.receiving('room');
+
     const playerLabelHtml = p => Store.plateHtml(p ? p.nickname : '');
     const logLabelHtml = nick => Store.plateHtml(nick, 'plate-thumb-sm');
 
     function renderLog(force) {
         const logContainer = $('log-container');
+        const countBadge = $('log-count-badge');
+        const room = Store.room;
+        const totalEvents = (room.eventLog || []).length;
+        if (countBadge) countBadge.textContent = `${totalEvents}건`;
         if (!logContainer) return;
 
-        const room = Store.room;
         const allowed = LOG_FILTER_GROUPS[logFilter] || LOG_FILTER_GROUPS.all;
         const events = (room.eventLog || []).filter(ev => allowed.includes(ev.type));
 
@@ -108,24 +116,22 @@
         Store.trimLog();
         if (Array.isArray(room.players)) room.players.forEach(Store.normalizePlayer);
 
+        const roundInfoEl = $('round-info');
         const roundEl = $('round-display');
         const pTable = $('player-table-body');
+        const emptyEl = $('players-empty');
+        const tableWrapEl = $('players-table-wrap');
+        const summaryChipsEl = $('room-summary-chips');
         const statusEl = $('chooser-status');
+        const quickBtn = $('quick-match-btn');
+        const cancelSelBtn = $('cancel-select-btn');
         const manageMsg = $('manage-msg');
         const undoBtn = $('undo-btn');
         const redoBtn = $('redo-btn');
 
+        if (roundInfoEl) roundInfoEl.textContent = `라운드: ${room.round}`;
         if (roundEl) roundEl.textContent = `라운드: ${room.round}`;
         if (pTable) pTable.innerHTML = '';
-
-        const sel = Store.selected;
-        if (statusEl) {
-            if (sel.length === 1) {
-                statusEl.innerHTML = `원디골: ${Store.plateHtml(sel[0], 'plate-thumb-sm')} 선택됨 — 상대를 클릭하세요.`;
-            } else {
-                statusEl.textContent = '테이블에서 두 명을 클릭하세요.';
-            }
-        }
         if (manageMsg) manageMsg.style.display = 'none';
 
         // 점수 맵을 렌더링당 1회만 계산해 정렬·순위·행 그리기에 재사용한다.
@@ -136,6 +142,49 @@
         const safeguardOn = Store.options.safeguard;
         const sgTh = Scoring.safeguardThreshold();
         const hostOn = Store.autoHostOn();
+
+        const totalCount = (room.players || []).length;
+        const holdCount = (room.players || []).filter(p => p.onHold).length;
+        const activeCount = totalCount - holdCount;
+
+        if (summaryChipsEl) {
+            summaryChipsEl.innerHTML = totalCount > 0
+                ? `<span class="room-chip">참가 <b>${totalCount}/8</b></span>`
+                    + `<span class="room-chip">대기 <b>${activeCount}</b></span>`
+                    + (holdCount > 0 ? `<span class="room-chip is-hold">보류 <b>${holdCount}</b></span>` : '')
+                    + `<span class="room-chip is-round">R${room.round}</span>`
+                : '';
+        }
+        if (emptyEl) emptyEl.hidden = totalCount > 0;
+        if (tableWrapEl) tableWrapEl.hidden = totalCount === 0;
+
+        const locked = recordLocked();
+        const sel = Store.selected;
+        const hasRec = queue.length >= 2;
+        if (statusEl) {
+            if (sel.length === 1) {
+                statusEl.innerHTML = `<span class="match-rec-pill is-pick">1픽 선택</span> ${Store.plateHtml(sel[0], 'plate-thumb-sm')} <span class="match-banner-hint">— 상대 행을 클릭하세요</span>`;
+            } else if (hasRec) {
+                statusEl.innerHTML = `<span class="match-rec-pill">다음 추천</span> ${Store.plateHtml(queue[0].nickname, 'plate-thumb-sm')} <span class="match-vs">vs</span> ${Store.plateHtml(queue[1].nickname, 'plate-thumb-sm')}`
+                    + (locked ? ' <span class="match-banner-hint">— 자동 인식 중 · 대진은 자동으로 기록됩니다</span>' : '');
+            } else if (locked && totalCount === 0) {
+                statusEl.textContent = '로비 화면을 인식하면 플레이어가 자동으로 등록됩니다.';
+            } else if (totalCount === 0) {
+                statusEl.textContent = '플레이어를 2명 이상 등록하면 매칭 순서를 추천합니다.';
+            } else {
+                statusEl.textContent = '대기 중인 플레이어가 2명 이상 필요합니다.';
+            }
+        }
+        if (quickBtn) quickBtn.hidden = locked || !(hasRec && sel.length === 0);
+        if (cancelSelBtn) cancelSelBtn.hidden = sel.length !== 1;
+
+        const sortSelect = $('mobile-sort-key');
+        const sortOrderBtn = $('mobile-sort-order');
+        if (sortSelect) sortSelect.value = currentSort.key;
+        if (sortOrderBtn) {
+            sortOrderBtn.textContent = currentSort.order === 'asc' ? '▲' : '▼';
+            sortOrderBtn.setAttribute('aria-label', currentSort.order === 'asc' ? '오름차순 · 눌러서 내림차순으로' : '내림차순 · 눌러서 오름차순으로');
+        }
 
         const thead = pTable?.parentElement?.querySelector('thead');
         thead?.querySelectorAll('th').forEach(th => {
@@ -156,26 +205,33 @@
                 const ongoingHold = (hold && p.holdStart !== null) ? Math.max(0, room.round - p.holdStart) : 0;
                 const heldTotal = (p.heldRounds || 0) + ongoingHold;
                 const isBot = hostOn && p.nickname === room.botId;
-                const holdBtn = isBot ? '' : `<button class="small-hold">${hold ? '복귀' : '보류'}</button>`;
+                const isUrgent = safeguardOn && !hold && stats.W_curr >= sgTh;
+                const isSelected = sel.includes(p.nickname);
+                const holdBtn = isBot ? '' : `<button type="button" class="small-hold">${hold ? '복귀' : '보류'}</button>`;
                 const rank = ranks.get(p.nickname);
 
                 tr.innerHTML = `
-                    <td class="queue-rank">${rank ? `<span${rank <= POPUP_TOP ? ' class="queue-rank-next"' : ''}>${rank}</span>` : '<span class="muted">—</span>'}</td>
-                    <td>${stats.score.toFixed(2)}</td>
-                    <td>${playerLabelHtml(p)} ${p.rejoined ? '<span class="tag danger">재입장</span>' : ''} ${!hold && p.matchCount === 0 ? '<span class="tag tag-newcomer">신입</span>' : ''} ${isBot ? '<span class="tag tag-bot">봇</span>' : hold ? '<span class="tag danger">보류</span>' : ''}
-                        ${holdBtn}<button class="small-delete" aria-label="삭제" title="삭제">×</button>
+                    <td class="queue-rank" data-label="순서">${rank ? `<span${rank <= POPUP_TOP ? ' class="queue-rank-next"' : ''}>${rank}</span>` : '<span class="muted">—</span>'}</td>
+                    <td class="col-score" data-label="가중치">${stats.score.toFixed(2)}</td>
+                    <td class="col-nick" data-label="닉네임">
+                        <span class="nick-main">${playerLabelHtml(p)}</span>
+                        <span class="nick-tags">${isSelected ? '<span class="tag tag-pick">1픽</span>' : ''}${isUrgent ? '<span class="tag tag-urgent">세이프가드</span>' : ''}${p.rejoined ? '<span class="tag danger">재입장</span>' : ''}${!hold && p.matchCount === 0 ? '<span class="tag tag-newcomer">신입</span>' : ''}${isBot ? '<span class="tag tag-bot">봇</span>' : hold ? '<span class="tag danger">보류</span>' : ''}</span>
                     </td>
-                    <td class="extra-col">${p.chooserCount || 0}</td>
-                    <td>${stats.W_curr}</td>
-                    <td>${stats.W_avg.toFixed(2)}</td>
-                    <td class="extra-col">${p.matchCount || 0}</td>
-                    <td class="extra-col">${p.waitSum || 0}</td>
-                    <td class="extra-col">${heldTotal}</td>
-                    <td class="extra-col">R${p.joinedAt || 0}</td>
+                    <td class="extra-col" data-label="원디골">${p.chooserCount || 0}</td>
+                    <td class="col-wcurr" data-label="현재 대기">${stats.W_curr}</td>
+                    <td class="col-wavg" data-label="평균 대기">${stats.W_avg.toFixed(2)}</td>
+                    <td class="extra-col" data-label="매치">${p.matchCount || 0}</td>
+                    <td class="extra-col" data-label="총 대기">${p.waitSum || 0}</td>
+                    <td class="extra-col" data-label="보류">${heldTotal}</td>
+                    <td class="extra-col" data-label="입장">R${p.joinedAt || 0}</td>
+                    <td class="action-col" data-label="관리">${holdBtn}<button type="button" class="small-delete" aria-label="삭제" title="플레이어 삭제">×</button></td>
                 `;
                 tr.dataset.nickname = p.nickname;
-                if (sel.includes(p.nickname)) tr.classList.add('highlight');
-                if (safeguardOn && !hold && stats.W_curr >= sgTh) tr.classList.add('urgent');
+                if (hold) tr.classList.add('is-hold');
+                else if (!locked) tr.classList.add('is-clickable');
+                if (rank && rank <= POPUP_TOP && !hold) tr.classList.add('is-next');
+                if (isSelected) tr.classList.add('highlight');
+                if (isUrgent) tr.classList.add('urgent');
                 pTable.appendChild(tr);
             }
         }
@@ -246,7 +302,7 @@
             return `<div class="sec queue"><h2>매칭 순서 · <span class="num">R${room.round}</span></h2>${list.map((p, i) => {
                 const st = scoreMap.get(p.nickname) || Store.calculateScore(p);
                 const cls = ['q', i < POPUP_TOP ? 'top' : '', (safeguardOn && st.W_curr >= sgTh) ? 'urgent' : ''].join(' ');
-                return `<div class="${cls}"><span class="rank num">${i + 1}</span><span class="who">${playerLabelHtml(p)}${p.matchCount === 0 ? '<span class="tag">신입</span>' : ''}</span>`
+                return `<div class="${cls}"><span class="rank num">${i + 1}</span><span class="who"><span>${playerLabelHtml(p)}</span>${p.matchCount === 0 ? '<span class="tag">신입</span>' : ''}</span>`
                      + `<span><span class="score num">${st.score.toFixed(2)}</span><span class="wait">대기 ${st.W_curr}</span></span></div>`;
             }).join('')}</div>`;
         }, { css: QUEUE_POPUP_CSS });
@@ -281,9 +337,8 @@
     function bindSortHeader() {
         const thead = $('player-table-body')?.parentElement?.querySelector('thead');
         if (!thead) return;
-        const sortBy = th => {
-            if (!th || !th.dataset.sortKey) return;
-            const key = th.dataset.sortKey;
+        const sortBy = key => {
+            if (!key) return;
             if (currentSort.key === key) currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
             else { currentSort.key = key; currentSort.order = key === 'nickname' ? 'asc' : 'desc'; }
             refresh({ save: false });
@@ -292,14 +347,18 @@
             th.setAttribute('tabindex', '0');
             th.setAttribute('role', 'button');
         });
-        thead.addEventListener('click', e => sortBy(e.target.closest('th')));
+        thead.addEventListener('click', e => sortBy(e.target.closest('th')?.dataset.sortKey));
         thead.addEventListener('keydown', e => {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             const th = e.target.closest('th[data-sort-key]');
             if (!th) return;
             e.preventDefault();
-            sortBy(th);
+            sortBy(th.dataset.sortKey);
         });
+        // 모바일 카드형 목록은 표 헤더가 숨겨지므로 선택 칸으로 정렬한다.
+        const sortSelect = $('mobile-sort-key');
+        sortSelect?.addEventListener('change', () => sortBy(sortSelect.value));
+        $('mobile-sort-order')?.addEventListener('click', () => sortBy(currentSort.key));
     }
 
     function bindTableAndActions() {
@@ -309,9 +368,31 @@
         const resetBtn = $('reset-btn');
         const undoBtn = $('undo-btn');
         const redoBtn = $('redo-btn');
+        const quickBtn = $('quick-match-btn');
+        const cancelSelBtn = $('cancel-select-btn');
 
         if (input) input.onkeydown = e => { if (e.key === 'Enter') addPlayerUI(input.value); };
         if (addBtn) addBtn.onclick = () => addPlayerUI(input ? input.value : '');
+
+        if (quickBtn) {
+            quickBtn.onclick = () => {
+                if (recordLocked()) return;
+                const { map: scoreMap } = Store.computeScores();
+                const queue = Store.priorityOrder(scoreMap);
+                if (queue.length < 2) return;
+                Store.pushUndo();
+                if (!Store.recordMatch(queue[0].nickname, queue[1].nickname)) Store.popUndo();
+                Store.clearSelected();
+                refresh();
+            };
+        }
+        if (cancelSelBtn) {
+            cancelSelBtn.onclick = () => {
+                if (!Store.selected.length) return;
+                Store.clearSelected();
+                refresh({ save: false });
+            };
+        }
 
         if (pTable) {
             pTable.onclick = e => {
@@ -327,7 +408,7 @@
                     refresh();
                     return;
                 }
-                if (Store.room.players.find(p => p.nickname === nick)?.onHold) return;
+                if (recordLocked() || Store.room.players.find(p => p.nickname === nick)?.onHold) return;
                 const sel = Store.toggleSelect(nick);
                 if (sel.length === 2) {
                     Store.pushUndo();
@@ -352,6 +433,12 @@
 
         document.addEventListener('keydown', e => {
             if (window.VMH?.Tabs && window.VMH.Tabs.active !== 'match') return;
+            if (e.key === 'Escape' && Store.selected.length) {
+                e.preventDefault();
+                Store.clearSelected();
+                refresh({ save: false });
+                return;
+            }
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
             if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -400,6 +487,10 @@
         bindSortHeader();
         window.VMH.Match.WeightsUI?.init();
         window.VMH.Tabs?.init();
+        window.VMH.CaptureHub?.onChange(() => {
+            if (recordLocked()) Store.clearSelected();
+            refresh({ save: false });
+        });
         refresh();
     }
 

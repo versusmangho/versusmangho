@@ -3,7 +3,7 @@
 .bot-subfields {
   margin: 8px 0 0 16px;
   padding: 10px 14px;
-  border-left: 2px solid rgba(6, 182, 212, 0.45);
+  border-left: 2px solid color-mix(in srgb, var(--tint, #06b6d4) 45%, transparent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--bg-sunken);
   display: flex;
@@ -101,8 +101,8 @@
 .bot-picker-item:hover { border-color: var(--accent-blue); transform: translateY(-1px); }
 .bot-picker-item.is-selected {
   border-color: var(--accent-blue);
-  background: rgba(56, 189, 248, 0.14);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+  background: color-mix(in srgb, var(--tint, #38bdf8) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint, #38bdf8) 35%, transparent);
 }
 
 @media (max-width: 640px) {

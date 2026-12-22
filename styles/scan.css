@@ -39,12 +39,12 @@
 .scan-opt-text { max-width: 280px; }
 .scan-num-row .option-name { min-width: 14.5em; }
 .scan-account-ctl { display: inline-flex; gap: 8px; align-items: center; }
-.scan-helper-dl { color: var(--accent-blue); font-weight: 700; }
+.scan-helper-dl { color: var(--tint, var(--accent-blue)); font-weight: 700; }
 .scan-inline-btn { height: 30px; padding: 0 11px; font-size: 12px; margin-left: 6px; }
 .scan-helper-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .scan-checks button, .scan-helper-actions button { height: 30px; padding: 0 11px; font-size: 12px; }
 .scan-helper-connect { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
-.scan-helper-connect:hover { background: #0e7490; border-color: #0e7490; color: #fff; }
+.scan-helper-connect:hover:not(:disabled) { background: var(--accent-indigo); border-color: var(--accent-indigo); }
 .scan-helper-connect:disabled { opacity: .65; cursor: wait; }
 
 /* 검토 목록 */
@@ -60,7 +60,7 @@
 .scan-badges .tag { margin: 0; }
 .tag.scan-tag-ok { color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
 .tag.scan-tag-warn { color: var(--warn); border-color: rgba(252, 211, 77, 0.35); }
-.tag.scan-tag-edit { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); }
+.tag.scan-tag-edit { color: var(--tint, #93c5fd); border-color: color-mix(in srgb, var(--tint, #3b82f6) 45%, transparent); }
 .scan-detail { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .scan-table-img { width: 100%; max-width: 623px; border-radius: 8px; border: 1px solid var(--border-color); }
 .scan-grid { display: grid; grid-template-columns: 36px repeat(4, minmax(0, 150px)); gap: 4px 8px; align-items: center; font-size: 12px; }
@@ -84,7 +84,7 @@
 .scan-sort-ctl label { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
 .scan-sort-ctl select { padding: 5px 10px; font-size: 12px; min-height: 32px; }
 .scan-sort-dir, .scan-export-ctl button { height: 32px; padding: 0 10px; font-size: 12px; }
-.scan-export-ctl button.is-active { background: rgba(59, 130, 246, 0.22); border-color: rgba(59, 130, 246, 0.65); color: #93c5fd; }
+.scan-export-ctl button.is-active { background: color-mix(in srgb, var(--tint, #3b82f6) 22%, transparent); border-color: color-mix(in srgb, var(--tint, #3b82f6) 65%, transparent); color: var(--tint, #93c5fd); }
 .scan-export-ctl button:disabled { opacity: 0.45; cursor: wait; }
 .scan-export-msg { margin: 4px 0 8px; font-size: 12px; color: var(--text-secondary); }
 .scan-export-msg.ok { color: #86efac; }
@@ -105,11 +105,11 @@
   border: 1px solid var(--border-color); cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
 }
-.scan-chip:hover { border-color: rgba(59, 130, 246, 0.5); color: var(--text-primary); }
+.scan-chip:hover { border-color: color-mix(in srgb, var(--tint, #3b82f6) 50%, transparent); color: var(--text-primary); }
 .scan-chip.is-empty { opacity: 0.42; }
 .scan-chip.is-empty:hover { opacity: 0.78; }
 .scan-chip-cnt { font-size: 10px; font-weight: 600; opacity: 0.72; }
-.scan-chip.active { background: rgba(59, 130, 246, 0.22); border-color: rgba(59, 130, 246, 0.65); color: #93c5fd; }
+.scan-chip.active { background: color-mix(in srgb, var(--tint, #3b82f6) 22%, transparent); border-color: color-mix(in srgb, var(--tint, #3b82f6) 65%, transparent); color: var(--tint, #93c5fd); }
 .scan-chip-btn-4 { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
 .scan-chip-btn-5 { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
 .scan-chip-btn-6 { color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }

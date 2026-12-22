@@ -19,9 +19,9 @@
   --bg-sunken:      rgba(13, 16, 22, 0.72);   /* 카드 안쪽 한 단 들어간 면 */
   --border-color:   rgba(255, 255, 255, 0.09);
   --border-strong:  rgba(255, 255, 255, 0.18);
-  --accent-blue:    #0891b2;                  /* DJMAX V 시안 */
-  --accent-bright:  #22d3ee;                  /* 어두운 바탕 위 강조 글자 */
-  --accent-indigo:  #0e7490;
+  --accent-blue:    #9333ea;                  /* VIBE 보라 — 다른 아트스타일은 art-styles.css에서 바꾼다 */
+  --accent-bright:  #cb9bff;                  /* 어두운 바탕 위 강조 글자 */
+  --accent-indigo:  #7e22ce;
   --text-primary:   #f3f5f8;
   --text-secondary: #9ca3af;
   --text-dim:       #6b7280;

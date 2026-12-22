@@ -352,7 +352,8 @@
                 const top = el.getBoundingClientRect().top;
                 if (lines === 0 || Math.abs(top - lastTop) > 4) { lines++; lastTop = top; }
             }
-            if (lines === 1 && tagsBox.scrollWidth > tagsBox.clientWidth + 1) modes.push('tags-3');
+            // 태그 하나가 옆자리보다 넓으면 줄 수와 상관없이 잘리므로 숫자 아래로 내린다.
+            if (tagsBox.scrollWidth > tagsBox.clientWidth) modes.push('tags-3');
             else if (lines <= 1) modes.push('tags-1');
             else if (lines === 2) modes.push('tags-2');
             else modes.push('tags-3');
@@ -395,12 +396,12 @@
         .grid .cell .val { font-size: 1.32rem; line-height: 1.05; white-space: nowrap; text-shadow: 1px 1px 3px rgba(0,0,0,.45); }
         .grid .cell .myrec { margin-top: .14rem; font-family: 'Orbitron', system-ui, sans-serif; font-size: .66rem; font-weight: 700; line-height: 1.15; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.52); color: #f1f5f9; white-space: nowrap; }
         .grid .cell .lv { font-weight: 400; opacity: .85; margin-right: .14em; }
-        .grid .cell.has-tags { padding: .28rem .46rem; font-size: .74rem; line-height: 1.32; }
-        .grid .cell.has-tags.tags-1 { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .42rem; }
+        .grid .cell.has-tags { padding: .28rem .3rem; font-size: .74rem; line-height: 1.32; }
+        .grid .cell.has-tags.tags-1 { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .3rem; }
         .grid .cell.has-tags.tags-1 .cell-main { float: none; margin: 0; align-items: center; }
         .grid .cell.has-tags.tags-1 .tags { display: flex; flex-wrap: nowrap; align-items: center; gap: .22rem; flex: 0 1 auto; min-width: 0; }
         .grid .cell.has-tags.tags-1 .t { margin: 0; }
-        .grid .cell.has-tags.tags-2 { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .42rem; }
+        .grid .cell.has-tags.tags-2 { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .3rem; }
         .grid .cell.has-tags.tags-2 .cell-main { float: none; margin: 0; align-items: flex-start; }
         .grid .cell.has-tags.tags-2 .tags { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: .2rem .22rem; flex: 1 1 auto; min-width: 0; }
         .grid .cell.has-tags.tags-2 .t { margin: 0; }
@@ -408,7 +409,7 @@
         .grid .cell.has-tags.tags-3 .cell-main { float: left; margin: 0 .4rem .1rem 0; align-items: flex-start; }
         .grid .cell.has-tags.tags-3 .tags { display: inline; }
         .grid .cell.has-tags.tags-3 .t { display: inline-flex; margin: 0 .2rem .14rem 0; vertical-align: top; }
-        .chart h2 .bpm { margin-left: .6em; color: #22d3ee; letter-spacing: 0; }
+        .chart h2 .bpm { margin-left: .6em; color: #cb9bff; letter-spacing: 0; }
         .grid .cell.none { background: #131822; color: #4b5563; font-size: .8rem; }
         .grid .cell.nofloor { background: #262e3c; color: #9ca3af; }
         .grid .cell.nofloor .val { font-size: .85rem; text-shadow: none; }
@@ -421,7 +422,7 @@
         :root[data-theme="light"] .song .t.va { background: #fef3c7; color: #854d0e; box-shadow: inset 0 0 0 1px #f59e0b; }
         :root[data-theme="light"] .song .t.lope { background: #fee2e2; color: #991b1b; box-shadow: inset 0 0 0 1px #f87171; }
         :root[data-theme="light"] .song .t.memo { background: #0e7490; color: #ffffff; box-shadow: inset 0 0 0 1px #06b6d4; }
-        :root[data-theme="light"] .chart h2 .bpm { color: #1d4ed8; }
+        :root[data-theme="light"] .chart h2 .bpm { color: #7e22ce; }
         :root[data-theme="light"] .grid .cell .val { text-shadow: 0 1px 2px rgba(0,0,0,.25); }
         :root[data-theme="light"] .grid .cell.none { background: #e2e8f0; color: #94a3b8; }
         :root[data-theme="light"] .grid .cell.nofloor { background: #dde6f3; color: #475b75; }

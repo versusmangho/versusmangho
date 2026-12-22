@@ -84,7 +84,7 @@
   white-space: nowrap;
 }
 .tier-row.copied { animation: tierCopied .7s ease; }
-@keyframes tierCopied { 0% { background: rgba(59, 130, 246, 0.35); } 100% { background: transparent; } }
+@keyframes tierCopied { 0% { background: color-mix(in srgb, var(--tint, #3b82f6) 35%, transparent); } 100% { background: transparent; } }
 
 .tier-entry[data-tier="GRAND MASTER"] .tier-name { color: #f87171; }
 .tier-entry[data-tier="MASTER"]       .tier-name { color: #f1f5f9; }
