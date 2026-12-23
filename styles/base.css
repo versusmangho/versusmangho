@@ -89,7 +89,7 @@ header #round-info {
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .tab-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.tab-btn.active, .tab-btn.active:hover:not(:disabled) { background: var(--accent-blue); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) 35%, transparent); }
+.tab-btn.active, .tab-btn.active:hover:not(:disabled) { background: var(--accent-blue); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) var(--glow, 35%), transparent); }
 
 /* ── 공용 세부 탭 바 (메인 탭과 통일된 필 트레이 디자인) ───────────────── */
 .subtab-nav {
@@ -128,7 +128,7 @@ header #round-info {
 .subtab-btn.active, .subtab-btn.active:hover:not(:disabled) {
   background: var(--accent-blue);
   color: #fff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) 30%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) var(--glow, 30%), transparent);
 }
 
 .capture-controls { display: flex; align-items: center; gap: 8px; }
@@ -201,6 +201,8 @@ input[type="text"] {
 }
 input[type="text"]::placeholder { color: var(--text-dim); }
 input[type="text"]:focus { outline: none; border-color: var(--accent-blue); }
+/* 강조색이 어두우면 크롬이 슬라이더의 빈 막대를 흰색으로 그린다. 다크에서는 밝은 쪽 강조색을 준다. */
+:root:not([data-theme="light"]) input[type="range"] { accent-color: color-mix(in srgb, var(--accent-bright) 78%, var(--bg-main)); }
 
 button, .btn-link {
   display: inline-flex;

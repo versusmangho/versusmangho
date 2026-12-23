@@ -278,6 +278,7 @@
 .scan-exp-table th { text-align: left; padding: 8px; font-size: 11px; font-weight: 700; color: #94a3b8; border-bottom: 1px solid #334155; background: #1e293b; }
 .scan-exp-table td { padding: 8px; font-size: 13px; color: #f1f5f9; border-bottom: 1px solid #1e293b; vertical-align: middle; }
 .scan-exp-table tbody tr:nth-child(even) td { background: #131c31; }
+.scan-export-sheet { --text-dim: #6b7280; }
 .scan-exp-idx { width: 28px; font-family: var(--font); font-size: 12px; color: #64748b; text-align: center; font-variant-numeric: tabular-nums; }
 .scan-exp-song-wrap { display: flex; align-items: center; gap: 10px; }
 .scan-exp-thumb { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex: none; background: #1e293b; }

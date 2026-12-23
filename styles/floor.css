@@ -417,18 +417,18 @@
   cursor: pointer;
   color: var(--text-secondary);
 }
-.floor-scope .mode-btn.active { background: var(--accent-blue); color: white; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) 40%, transparent); }
+.floor-scope .mode-btn.active { background: var(--accent-blue); color: white; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-blue) var(--glow, 40%), transparent); }
 .floor-scope .mode-btn:not(.active):hover { background: rgba(255, 255, 255, 0.08); color: white; }
 .floor-scope .help-btn {
   background: var(--accent-blue) !important;
   color: white !important;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--tint, #06b6d4) 35%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--tint, #06b6d4) var(--glow, 35%), transparent);
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 .floor-scope .help-btn:hover {
   background: var(--accent-indigo) !important;
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--tint, #06b6d4) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--tint, #06b6d4) var(--glow, 45%), transparent);
 }
 
 /* 일망호/프리스타일 4×4 표 */
@@ -467,6 +467,16 @@
 .floor-scope .grid-value.nodata { font-size: 0.8rem; font-weight: 400; letter-spacing: 0.1em; }
 .floor-scope .grid-cell.copyable { cursor: pointer; padding: 16px 8px 12px; }
 .floor-scope .grid-cell.copyable:hover { filter: brightness(1.15); }
+/* 다크: 넓게 칠해지는 층수 칸과 버튼·난이도 선택 칸을 한 톤 낮춘다. 색 구분은 그대로다. */
+:root:not([data-theme="light"]) .floor-scope {
+  --lv-even: #a17a14; --lv-hard: #2a7aa8; --lv-easy: #a83c3c;
+  & .grid-cell[style*="#334155"] { background-color: #232b39 !important; }
+  /* 채보가 없는 칸은 반투명이라 표의 선 색이 비쳐 오히려 밝아 보인다. 가장 어두운 면으로 채운다. */
+  & .grid-cell[style*="#000000"] { opacity: 1; background-color: color-mix(in srgb, var(--bg-sunken) 55%, var(--bg-main)) !important; color: color-mix(in srgb, var(--text-dim) 60%, var(--bg-main)); }
+  & :is(.grid-header, .grid-row-label) { color: #94a3b8; }
+  & :is(.text-slate-500, .text-slate-600) { color: var(--text-dim); }
+  & :is(.btn-select, .diff-select) { box-shadow: inset 0 0 0 60px rgba(0, 0, 0, .2); }
+}
 
 /* 셀렉트 & 카드 액션 버튼 */
 .floor-scope select { cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); }
@@ -665,4 +675,14 @@
   .floor-scope #resultList.versus-grid { grid-template-columns: 1fr; }
   .floor-scope .track-row { flex-direction: column; align-items: flex-start; }
   .floor-scope .track-row .text-right { text-align: left; align-items: flex-start; margin-top: 1rem; width: 100%; }
+}
+/* 좁은 화면: 열이 내용 너비만큼 버티면 SC 열이 표 밖으로 밀려 잘린다. 다섯 열을 화면 안에 맞춘다. */
+@media (max-width: 640px) {
+  .floor-scope .track-row:has(> .general-grid) { padding: 14px 12px; }
+  .floor-scope .general-grid:has(.grid-row-label) { grid-template-columns: 34px repeat(4, minmax(0, 1fr)); }
+  .floor-scope .grid-row-label { font-size: 0.8rem; padding: 4px 0; }
+  .floor-scope .grid-cell.copyable { padding: 26px 3px 8px; }
+  .floor-scope .grid-value { flex-wrap: wrap; font-size: 1.15rem; min-height: 1.8rem; }
+  .floor-scope .grid-value.nodata { font-size: 0.68rem; letter-spacing: 0; }
+  .floor-scope .grid-cell .vmh-tag--cell { height: auto; min-height: 18px; max-width: 100%; padding: 2px 4px; font-size: 10px; white-space: normal; }
 }

@@ -365,6 +365,8 @@
     }
 
     const FLOOR_POPUP_CSS = `
+        :root:not([data-theme="light"]) { --lv-even: #a17a14; --lv-hard: #2a7aa8; --lv-easy: #a83c3c; }
+        :root:not([data-theme="light"]) .grid .hd { box-shadow: inset 0 0 0 9em rgba(0,0,0,.24); }
         .songs { flex: 1 1 0; }
         .song-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5em; }
         .song { min-width: 0; text-align: center; }

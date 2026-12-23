@@ -24,8 +24,8 @@
 .tier-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; font-size: 11px; color: var(--text-secondary); }
 .tier-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .tier-legend .sw { width: 16px; height: 9px; border-radius: 3px; }
-.tier-legend .sw.pad { background: linear-gradient(90deg, #2563eb, #60a5fa); }
-.tier-legend .sw.sc { background: linear-gradient(90deg, #7c3aed, #c084fc); }
+.tier-legend .sw.pad { background: linear-gradient(90deg, var(--pad-from), var(--pad-to)); }
+.tier-legend .sw.sc { background: linear-gradient(90deg, var(--sc-from), var(--sc-to)); }
 .tier-legend .sw.oob { background: repeating-linear-gradient(45deg, rgba(148, 163, 184, 0.5) 0 3px, transparent 3px 7px); border: 1px solid var(--border-color); }
 
 /* 긴 카드의 스크롤 성능을 위해 흐림을 끄고 layout/style containment 적용 */
@@ -60,8 +60,8 @@
 .tier-oob { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgba(148, 163, 184, 0.10) 0 3px, transparent 3px 7px); }
 .tier-fill { position: absolute; top: 0; bottom: 0; min-width: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
 .tier-fill span { font-family: var(--font-num); font-size: 10px; font-weight: 700; color: #fff; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
-.tier-fill.pad { background: linear-gradient(90deg, #2563eb, #60a5fa); box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3); }
-.tier-fill.sc  { background: linear-gradient(90deg, #7c3aed, #c084fc); box-shadow: 0 2px 10px rgba(168, 85, 247, 0.3); }
+.tier-fill.pad { background: linear-gradient(90deg, var(--pad-from), var(--pad-to)); box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3); }
+.tier-fill.sc  { background: linear-gradient(90deg, var(--sc-from), var(--sc-to)); box-shadow: 0 2px 10px rgba(168, 85, 247, 0.3); }
 .tier-none { position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 8px; font-size: 9px; color: var(--text-dim); letter-spacing: 0.04em; }
 
 .tier-entry { border-bottom: 1px solid var(--border-color); }

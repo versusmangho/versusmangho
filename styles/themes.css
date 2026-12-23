@@ -14,6 +14,9 @@
   --accent-blue: #9333ea;
   --accent-bright: #7e22ce;
   --accent-indigo: #7e22ce;
+  --glow: initial;
+  --pad-from: #2563eb; --pad-to: #60a5fa;
+  --sc-from: #7c3aed; --sc-to: #c084fc;
   --good: #15803d;
   --bad: #b91c1c;
   --warn: #b45309;
@@ -87,6 +90,7 @@
 :root[data-theme="light"] .auto-act-time { color: var(--text-dim); }
 :root[data-theme="light"] #log-container { background: var(--bg-sunken); }
 :root[data-theme="light"] .log-block { background: #fff; border-color: var(--border-strong); }
+:root[data-theme="light"] .log-block .round { color: #64748b; }
 :root[data-theme="light"] .log-block .match-info { color: var(--text-primary); }
 :root[data-theme="light"] .log-block .ev-enter { color: #166534; }
 :root[data-theme="light"] .log-block .ev-leave { color: #9f1239; }

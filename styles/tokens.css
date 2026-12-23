@@ -19,12 +19,16 @@
   --bg-sunken:      rgba(13, 16, 22, 0.72);   /* 카드 안쪽 한 단 들어간 면 */
   --border-color:   rgba(255, 255, 255, 0.09);
   --border-strong:  rgba(255, 255, 255, 0.18);
-  --accent-blue:    #9333ea;                  /* VIBE 보라 — 다른 아트스타일은 art-styles.css에서 바꾼다 */
+  --accent-blue:    #8444d0;                  /* VIBE 보라 — 다른 아트스타일은 art-styles.css에서 바꾼다 */
   --accent-bright:  #cb9bff;                  /* 어두운 바탕 위 강조 글자 */
-  --accent-indigo:  #7e22ce;
-  --text-primary:   #f3f5f8;
+  --accent-indigo:  #7238b8;
+  --glow:           16%;                      /* 켜진 버튼 둘레의 빛. 라이트는 themes.css에서 원래 세기로 되돌린다 */
+  --text-primary:   #e9ecf1;
   --text-secondary: #9ca3af;
-  --text-dim:       #6b7280;
+  --text-dim:       #8690a0;
+  /* 티어 막대. 어두운 바탕에서 넓게 깔리므로 라이트보다 가라앉힌다 */
+  --pad-from: #2a539f; --pad-to: #3f74bd;
+  --sc-from:  #6537b0; --sc-to:  #8a5cc4;
   --good:           #22c55e;
   --bad:            #ef4444;
   --warn:           #f59e0b;

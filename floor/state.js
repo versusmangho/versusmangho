@@ -84,9 +84,9 @@
         if (!floor || floor === '-' || isNaN(parseFloat(floor))) return 'rgba(71, 85, 105, 0.85)';
         const f = Math.floor(parseFloat(floor) / 10), l = parseInt(level, 10);
         const adj = (diff === 'SC') ? l : (l - 11) * 2;
-        if (adj === f) return 'rgba(234, 179, 8, 0.85)';
-        if (adj > f) return 'rgba(56, 189, 248, 0.85)';
-        return 'rgba(239, 68, 68, 0.85)';
+        if (adj === f) return 'var(--lv-even, rgba(234, 179, 8, 0.85))';
+        if (adj > f) return 'var(--lv-hard, rgba(56, 189, 248, 0.85))';
+        return 'var(--lv-easy, rgba(239, 68, 68, 0.85))';
     }
 
     function showTemporaryMessage(msg, duration = 2500) {
