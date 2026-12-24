@@ -445,8 +445,8 @@
     .mode-toggle-container, .floor-scope .mode-btn, .pg-dropzone, .pg-empty-result, .bot-picker-item,
     .tier-track, .tier-fill, .pg-bar, .pg-btn-chip, .scan-chip, .match-count-badge) { border-radius: var(--radius-sm); }
   & :is(.tabs, .subtabs, .seg, .floor-scope .mode-toggle-container) { background: var(--bg-sunken); backdrop-filter: none; }
-  & :is(.tab-btn, .subtab-btn, input[type="text"], input[type="number"], textarea, select) { border-radius: var(--radius-sm); }
-  & :is(input[type="text"], input[type="number"], textarea, select) { background: var(--bg-card); color: var(--text-primary); border-color: var(--border-strong); }
+  & :is(.tab-btn, .subtab-btn, input[type="text"], input[type="number"], input[type="datetime-local"], textarea, select) { border-radius: var(--radius-sm); }
+  & :is(input[type="text"], input[type="number"], input[type="datetime-local"], textarea, select) { background: var(--bg-card); color: var(--text-primary); border-color: var(--border-strong); }
   & :is(.tab-btn.active, .subtab-btn.active, .floor-scope .mode-btn.active, .seg input:checked + span),
   & :is(.tab-btn.active, .subtab-btn.active):hover:not(:disabled) {
     background: var(--art-active, var(--art-key)); color: var(--art-on-key); box-shadow: none; font-weight: 800;

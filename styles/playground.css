@@ -1,4 +1,4 @@
-/* ── 놀이터 탭 (닮은 자켓 찾기 · 태그 채보 맞추기) ───────────────── */
+/* ── 놀이터 탭 (닮은 자켓 찾기 · 태그 채보 맞추기 · 가짜 뉴스 만들기) ───────────────── */
 .pg-head-bar { flex-wrap: wrap; gap: 10px; }
 .pg-subtabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .pg-subtab {
@@ -485,3 +485,108 @@ input.pg-pt-search[type="text"] { flex: 0 0 auto; height: 34px; padding: 0 10px;
   .pg-pt-ts-val { grid-area: val; white-space: nowrap; font-size: 11px; }
   .pg-pt-ts-track { grid-area: bar; width: 100%; height: 7px; }
 }
+
+/* ── 가짜 뉴스 만들기 ───────────────── */
+.fn-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 22px; align-items: start; }
+.fn-form { display: grid; gap: 14px; min-width: 0; }
+.fn-form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.fn-field { display: grid; gap: 6px; min-width: 0; }
+.fn-field > span { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.fn-form :is(input[type="text"], input[type="number"], input[type="datetime-local"], textarea, select) {
+  width: 100%; min-width: 0; height: 36px; padding: 0 11px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color); background: var(--bg-sunken); color: var(--text-primary);
+  font-family: inherit; font-size: 13px;
+}
+.fn-form .fn-field textarea { height: auto; min-height: 58px; padding: 8px 11px; line-height: 1.6; resize: vertical; }
+.fn-form :is(input, textarea, select):focus { outline: 1px solid var(--accent-blue); border-color: var(--accent-blue); }
+.fn-reporter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fn-reporter-row output { font-size: 15px; font-weight: 800; color: var(--text-primary); }
+.pg-dropzone.fn-drop { aspect-ratio: auto; max-width: none; min-height: 92px; }
+.fn-drop .pg-drop-empty { padding: 12px; }
+.fn-reset { justify-self: start; }
+
+.fn-comment-list { display: grid; gap: 10px; }
+.fn-comment-list:empty { display: none; }
+.fn-cedit { display: grid; gap: 10px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-sunken); }
+.fn-cedit.is-reply { margin-left: 14px; background: var(--bg-card); }
+.fn-cedit-head { display: flex; align-items: center; gap: 6px; }
+.fn-cedit-name { margin-right: auto; font-size: 13px; font-weight: 800; color: var(--text-primary); }
+.fn-cedit-head button { height: 30px; min-width: 30px; padding: 0 9px; font-size: 12px; }
+.fn-cedit-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.fn-cedit-fields .fn-field { grid-column: span 2; }
+.fn-cedit-fields .fn-field:nth-child(n + 4) { grid-column: span 3; }
+.fn-add-reply { justify-self: start; }
+
+.fn-preview-col { position: sticky; top: calc(var(--header-height, 160px) + 12px); display: grid; gap: 10px; min-width: 0; }
+.fn-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fn-preview-bar .pg-status { flex: 1 1 160px; }
+.fn-preview {
+  max-height: calc(100vh - var(--header-height, 160px) - 76px); min-height: 260px;
+  overflow: hidden auto; scrollbar-gutter: stable;
+  border: 1px solid var(--border-strong); background: var(--bg-sunken);
+}
+.fn-preview:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.fn-scale { position: relative; overflow: hidden; }
+
+/* 기사 화면 — 테마·아트스타일과 무관하게 늘 같은 모습이어야 하므로 변수 대신 값을 직접 쓴다.
+   html2canvas가 읽지 못하는 color-mix()·object-fit은 쓰지 않는다. */
+.fn-sheet {
+  position: absolute; top: 0; left: 0; width: 720px; transform-origin: 0 0;
+  background: #ffffff; color: #1b1e23;
+  font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', sans-serif;
+  font-size: 18px; font-weight: 400; line-height: 1.8; letter-spacing: 0; word-spacing: 0;
+  text-align: left; word-break: keep-all; overflow-wrap: break-word;
+}
+.fn-mast { display: flex; align-items: center; gap: 12px; padding: 18px 36px 16px; }
+.fn-logo { display: block; width: 67px; height: 40px; }
+.fn-brand { font-size: 30px; font-weight: 900; line-height: 1.2; color: #0e1013; }
+.fn-mast-date { margin-left: auto; font-size: 14px; line-height: 1.4; color: #666c75; }
+.fn-nav { display: flex; gap: 30px; padding: 0 36px; background: #17191e; }
+.fn-nav-item { padding: 9px 0 7px; border-bottom: 4px solid #17191e; font-size: 16px; font-weight: 500; line-height: 1.5; color: #b7bcc4; }
+.fn-nav-item.is-on { border-bottom-color: #a874ea; font-weight: 800; color: #ffffff; }
+
+.fn-article { padding: 30px 36px 32px; }
+.fn-cat { margin-bottom: 8px; font-size: 15px; font-weight: 700; line-height: 1.4; color: #6d2fc0; }
+.fn-title { font-size: 34px; font-weight: 800; line-height: 1.36; color: #0e1013; }
+.fn-title.is-empty { color: #a3a8b0; }
+.fn-byline {
+  display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-bottom: 16px;
+  border-bottom: 1px solid #dcdfe4; font-size: 14px; line-height: 1.5; color: #666c75;
+}
+.fn-reporter { font-weight: 700; color: #1b1e23; }
+.fn-count { margin-left: auto; }
+.fn-sub { margin-top: 22px; font-size: 19px; font-weight: 700; line-height: 1.6; color: #3a3f47; }
+.fn-photo { margin-top: 24px; }
+.fn-photo-img { display: block; width: 100%; height: auto; }
+.fn-caption { margin-top: 9px; font-size: 14px; line-height: 1.5; color: #666c75; }
+.fn-body { margin-top: 24px; }
+.fn-gap { height: 20px; }
+.fn-copy { margin-top: 32px; padding-top: 14px; border-top: 1px solid #dcdfe4; font-size: 14px; line-height: 1.6; color: #666c75; }
+
+.fn-comments { padding: 26px 36px 32px; border-top: 10px solid #eef0f3; }
+.fn-comments-head { padding-bottom: 14px; border-bottom: 2px solid #1b1e23; font-size: 20px; font-weight: 800; line-height: 1.4; color: #0e1013; }
+.fn-comments-head span { color: #6d2fc0; }
+.fn-c { padding: 18px 0 16px; border-bottom: 1px solid #e4e7eb; }
+.fn-c.is-reply { padding-left: 24px; padding-right: 20px; margin-left: 24px; background: #f6f7f9; }
+.fn-c-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 14px; line-height: 1.5; color: #737982; }
+.fn-c-name { font-size: 16px; font-weight: 700; color: #1b1e23; }
+.fn-c-time { margin-left: 5px; }
+.fn-c-text { margin-top: 5px; font-size: 17px; line-height: 1.65; }
+.fn-c-foot { display: flex; align-items: center; margin-top: 11px; font-size: 14px; line-height: 1.5; color: #4d535c; }
+.fn-votes { display: flex; gap: 8px; margin-left: auto; }
+.fn-vote { padding: 5px 13px; border: 1px solid #d3d7dd; background: #ffffff; }
+.fn-vote.is-up { font-weight: 700; color: #6d2fc0; }
+
+@media (max-width: 860px) {
+  .fn-layout { grid-template-columns: minmax(0, 1fr); }
+  .fn-preview-col { position: static; }
+  .fn-preview { max-height: none; min-height: 0; scrollbar-gutter: auto; }
+}
+@media (max-width: 600px) {
+  .fn-form :is(input[type="text"], input[type="number"], input[type="datetime-local"], select) { height: 40px; }
+  .fn-cedit-head button { height: 36px; min-width: 36px; }
+  /* 세부 탭이 셋이라 좁은 화면에서는 두 줄로 접는다 */
+  [data-tab-panel="playground"] .subtab-btn { padding-inline: 4px; white-space: normal; line-height: 1.3; }
+}
+@media (max-width: 360px) { .fn-form-row { grid-template-columns: minmax(0, 1fr); } }
+@media (hover: none) { .fn-drop .pg-drop-sub { display: none; } }

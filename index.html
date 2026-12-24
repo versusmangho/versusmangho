@@ -20,9 +20,9 @@
   <link rel="stylesheet" href="styles/tier.css?v=20261224-r10" />
   <link rel="stylesheet" href="styles/scan.css?v=20261224-r11" />
   <link rel="stylesheet" href="styles/bot.css?v=20261222-r9" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261222-r9" />
-  <link rel="stylesheet" href="styles/themes.css?v=20261224-r17" />
-  <link id="art-stylesheet" rel="stylesheet" href="styles/art-styles.css?v=20261224-art18" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261224-r10" />
+  <link rel="stylesheet" href="styles/themes.css?v=20261224-r18" />
+  <link id="art-stylesheet" rel="stylesheet" href="styles/art-styles.css?v=20261224-art19" />
 </head>
 
 <body>
@@ -510,12 +510,14 @@
 <!-- ── 놀이터 탭 ─────────────────
      1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
      2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
+     3) 가짜 뉴스 만들기: 글·이미지·댓글을 버망뉴스 기사 화면으로 그려 이미지로 저장
      결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground/*.js. -->
 <div data-tab-panel="playground" hidden>
   <nav class="subtab-nav" aria-label="놀이터 세부 탭">
     <div class="subtabs" role="tablist">
       <button type="button" class="subtab-btn active" data-pg-mode="jacket" role="tab" aria-selected="true">🖼️ 닮은 자켓 찾기</button>
       <button type="button" class="subtab-btn" data-pg-mode="tagquiz" role="tab" aria-selected="false">🏷️ 태그 채보 맞추기</button>
+      <button type="button" class="subtab-btn" data-pg-mode="fakenews" role="tab" aria-selected="false">📰 가짜 뉴스 만들기</button>
     </div>
   </nav>
 <main>
@@ -592,6 +594,58 @@
 
       <p id="pg-quiz-status" class="pg-status" role="status"></p>
       <div id="pg-quiz-stage" class="pg-quiz-stage"></div>
+    </div>
+
+    <!-- ── 서브 3: 가짜 뉴스 만들기 (매체명·로고는 버망뉴스 고정) ── -->
+    <div id="pg-panel-fakenews" hidden>
+      <div class="fn-layout">
+        <div id="fn-form" class="fn-form">
+          <div class="fn-form-row">
+            <label class="fn-field"><span>분류</span><select id="fn-category" data-field="category"></select></label>
+            <label class="fn-field"><span>입력 일시</span><input type="datetime-local" data-field="stamp" /></label>
+          </div>
+          <div class="fn-field">
+            <span>기자</span>
+            <div class="fn-reporter-row">
+              <output id="fn-reporter-name"></output>
+              <button id="fn-reroll" class="secondary" type="button" aria-label="기자 이름 리롤">🎲 리롤</button>
+            </div>
+          </div>
+          <label class="fn-field"><span>제목</span><textarea id="fn-title" data-field="title" rows="2"></textarea></label>
+          <label class="fn-field"><span>부제 (선택)</span><textarea data-field="sub" rows="2"></textarea></label>
+          <div class="fn-field">
+            <span>이미지 (선택)</span>
+            <div id="fn-dropzone" class="pg-dropzone fn-drop" tabindex="0" role="button" aria-labelledby="fn-drop-title">
+              <input id="fn-file" type="file" accept="image/*" hidden />
+              <div class="pg-drop-empty">
+                <p id="fn-drop-title" class="pg-drop-title"></p>
+                <p class="pg-drop-sub">Ctrl+V로 붙여넣어도 됩니다</p>
+              </div>
+            </div>
+            <button id="fn-image-remove" class="secondary" type="button" hidden>이미지 제거</button>
+          </div>
+          <label id="fn-caption-field" class="fn-field" hidden><span>사진 설명 (선택)</span><input type="text" data-field="caption" autocomplete="off" /></label>
+          <label class="fn-field"><span>본문</span><textarea data-field="body" rows="9"></textarea></label>
+
+          <div class="fn-field">
+            <span>댓글</span>
+            <div id="fn-comment-list" class="fn-comment-list"></div>
+            <button id="fn-comment-add" class="secondary" type="button">댓글 추가</button>
+          </div>
+          <button id="fn-reset" class="quiet-danger fn-reset" type="button">모두 지우고 새로 쓰기</button>
+        </div>
+
+        <div class="fn-preview-col">
+          <div class="fn-preview-bar">
+            <button id="fn-copy" class="secondary" type="button">📋 이미지 복사</button>
+            <button id="fn-save" class="primary" type="button">📷 이미지 저장</button>
+            <p id="fn-status" class="pg-status" role="status"></p>
+          </div>
+          <div class="fn-preview" tabindex="0" role="region" aria-label="기사 미리보기">
+            <div id="fn-scale" class="fn-scale"><div id="fn-sheet" class="fn-sheet"></div></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -745,7 +799,7 @@
       <li><b>버망호 도우미:</b> <b>매칭 도우미</b>(참가자 명단·우선순위·대진), <b>층수 측정기</b>(밴픽·선곡 층수 인식), <b>티어별 난이도</b>(세부 티어 난이도 차트·복사)를 세부 탭으로 제공합니다.</li>
       <li><b>자동화 도구:</b> <b>성과 스캔</b>(인게임 MUSIC DATA 스캔·V-ARCHIVE 업로드)과 <b>방장 봇</b>(자동 방장 위임·레디·채팅 응답)을 세부 탭으로 묶어 제공합니다.</li>
       <li><b>체감 서열표:</b> 동티어 표본(100명+)과 내 기록을 비교해 체감 층수 재배치 서열표와 로페봇 패턴 성향을 시각화합니다.</li>
-      <li><b>놀이터:</b> <b>닮은 자켓 찾기</b>와 <b>태그 채보 맞추기</b>를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
+      <li><b>놀이터:</b> <b>닮은 자켓 찾기</b>, <b>태그 채보 맞추기</b>, <b>가짜 뉴스 만들기</b>를 즐기고 결과를 이미지로 저장할 수 있습니다.</li>
       <li><b>옵션:</b> 매칭 규칙, 가중치, 화면 공유 대상, 알림, 성과 스캔 설정을 관리합니다.</li>
       <li><b>상태 유지:</b> 탭을 전환해도 모든 데이터와 백그라운드 인식이 유지됩니다.</li>
     </ul>
@@ -896,6 +950,7 @@
     <ul class="help-list">
       <li><b>닮은 자켓 찾기:</b> 이미지를 올리면 정사각형으로 크롭해 전체 DJMAX 자켓 중 해밍 일치도가 가장 높은 곡을 찾아줍니다.</li>
       <li><b>태그 채보 맞추기:</b> V-ARCHIVE·로페봇 합산 태그가 3개 이상인 SC 채보를 보고 곡을 맞추는 5지선다 퀴즈입니다.</li>
+      <li><b>가짜 뉴스 만들기:</b> 글과 이미지, 댓글을 넣으면 <b>버망뉴스</b> 기사 화면으로 만들어 줍니다. 기자 이름은 DJMAX 등장인물 중에서 무작위로 정해지며 <b>리롤</b>로 바꿀 수 있습니다. 매체 이름과 로고, 기사 끝의 가짜 뉴스 안내는 바꿀 수 없습니다. 쓰던 글과 댓글은 브라우저에 저장되지만 이미지는 새로고침하면 다시 올려야 합니다.</li>
     </ul>
   </section>
 
@@ -984,6 +1039,7 @@
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
 <script src="playground/perceived-tier-calc.js?v=20261221-r5"></script>
 <script src="playground/perceived-tier.js?v=20261221-r7"></script>
-<script src="playground/app.js?v=20261221-r7"></script>
+<script src="playground/fake-news.js?v=20261224-r1"></script>
+<script src="playground/app.js?v=20261224-r8"></script>
 </body>
 </html>

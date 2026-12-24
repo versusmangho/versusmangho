@@ -39,6 +39,7 @@
 :root[data-theme="light"] button:disabled { opacity: 0.52; }
 :root[data-theme="light"] input[type="text"],
 :root[data-theme="light"] input[type="number"],
+:root[data-theme="light"] input[type="datetime-local"],
 :root[data-theme="light"] textarea,
 :root[data-theme="light"] select { background: #fff; color: var(--text-primary); border-color: var(--border-strong); }
 :root[data-theme="light"] .primary { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
