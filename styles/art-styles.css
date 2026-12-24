@@ -16,6 +16,20 @@
   font-family: 'Galmuri9'; font-style: normal; font-weight: 400; font-display: swap;
   src: url('https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri9.woff2') format('woff2');
 }
+/* NOTE handwriting: Gaegu (c) The Gaegu Project Authors. NATURE headings: Gowun Batang (c) The Gowun Batang
+   Project Authors. Both SIL OFL 1.1. Gaegu is drawn small, so it is scaled up to sit with the other type. */
+@font-face {
+  font-family: 'Gaegu Note'; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 114%;
+  src: url('https://cdn.jsdelivr.net/npm/@fontsource/gaegu@5.3.1/files/gaegu-korean-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gaegu Note'; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 114%;
+  src: url('https://cdn.jsdelivr.net/npm/@fontsource/gaegu@5.3.1/files/gaegu-korean-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gowun Batang'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/npm/@fontsource/gowun-batang@5.3.1/files/gowun-batang-korean-700-normal.woff2') format('woff2');
+}
 
 /* Each specimen owns the same palette as its full-size surface. */
 :root[data-art-style="legacy"], .art-sample[data-art-style="legacy"] {
@@ -167,6 +181,114 @@
   --art-key: #393d53;
   --art-on-key: #fff3bd;
 }
+/* METAL takes its greys from the logo: no hue, a lit top, a dark horizon, light again below. */
+:root[data-art-style="metal"], .art-sample[data-art-style="metal"] {
+  --bg-main: #141414;
+  --bg-card: #222222;
+  --bg-sunken: #181818;
+  --border-color: #4c4c4c;
+  --text-primary: #f1f1f1;
+  --text-secondary: #c6c6c6;
+  --text-dim: #a3a3a3;
+  --accent-bright: #dcdcdc;
+  --art-key: #b9b9b9;
+  --art-on-key: #101010;
+  --art-fill: #5a5a5a;
+  --title-bar: linear-gradient(#505050, #3c3c3c 48%, #191919 52%, #303030);
+  --chrome: linear-gradient(#d6d6d6, #a9a9a9 48%, #858585 52%, #bdbdbd);
+  --plate: linear-gradient(#3a3a3a, #2a2a2a 48%, #1e1e1e 52%, #2b2b2b);
+  --rim: #0b0b0b;
+  --shine: #ffffff26;
+  --engrave: 0 1px #ffffff5c;
+}
+:root[data-theme="light"][data-art-style="metal"],
+:root[data-theme="light"] .art-sample[data-art-style="metal"] {
+  --bg-main: #cfcfcf;
+  --bg-card: #f4f4f4;
+  --bg-sunken: #e2e2e2;
+  --border-color: #a0a0a0;
+  --text-primary: #161616;
+  --text-secondary: #3e3e3e;
+  --text-dim: #555555;
+  --accent-bright: #2e2e2e;
+  --art-key: #3b3b3b;
+  --art-on-key: #ffffff;
+  --art-fill: #3f3f3f;
+  --title-bar: linear-gradient(#fbfbfb, #dadada 48%, #bdbdbd 52%, #e3e3e3);
+  --chrome: linear-gradient(#6c6c6c, #444444 48%, #1c1c1c 52%, #3f3f3f);
+  --plate: linear-gradient(#ffffff, #ececec 48%, #d6d6d6 52%, #eaeaea);
+  --rim: #ffffff;
+  --shine: #ffffffb0;
+  --engrave: 0 -1px #00000080;
+}
+:root[data-art-style="note"], .art-sample[data-art-style="note"] {
+  --bg-main: #17181b;
+  --bg-card: #25272c;
+  --bg-sunken: #1d1f23;
+  --border-color: #4d5661;
+  --text-primary: #f1eee3;
+  --text-secondary: #cdcabf;
+  --text-dim: #aaa99f;
+  --accent-bright: #a9c9f4;
+  --art-key: #d8c25a;
+  --art-on-key: #1d1e22;
+  --art-fill: #3c629f;
+  --rule: #363d47;
+  --margin-line: #8d4b4b;
+  --marker: #e0c85a4d;
+  --red-pen: #f0918a;
+}
+:root[data-theme="light"][data-art-style="note"],
+:root[data-theme="light"] .art-sample[data-art-style="note"] {
+  --bg-main: #dce5ea;
+  --bg-card: #fdfdf9;
+  --bg-sunken: #eef2f1;
+  --border-color: #a9c4d8;
+  --text-primary: #232c46;
+  --text-secondary: #414b66;
+  --text-dim: #59637c;
+  --accent-bright: #1c479c;
+  --art-key: #ffe169;
+  --art-on-key: #232c46;
+  --art-fill: #2a54a6;
+  --rule: #c9dbe8;
+  --margin-line: #e79a97;
+  --marker: #ffe45ccc;
+  --red-pen: #c4302a;
+}
+:root[data-art-style="nature"], .art-sample[data-art-style="nature"] {
+  --bg-main: #0d1811;
+  --bg-card: #17271c;
+  --bg-sunken: #112016;
+  --border-color: #3f5f48;
+  --text-primary: #eaf3e4;
+  --text-secondary: #c2d3bd;
+  --text-dim: #9db29a;
+  --accent-bright: #8ed4a0;
+  --art-key: #6db881;
+  --art-on-key: #0b1d12;
+  --art-fill: #2c6b40;
+  --title-bar: #1c3524;
+  --stem: #4f8a5e;
+  --bark: #6d5640;
+}
+:root[data-theme="light"][data-art-style="nature"],
+:root[data-theme="light"] .art-sample[data-art-style="nature"] {
+  --bg-main: #dfe9d8;
+  --bg-card: #fbfdf6;
+  --bg-sunken: #eaf1e2;
+  --border-color: #a9c09f;
+  --text-primary: #1d2e20;
+  --text-secondary: #40543f;
+  --text-dim: #566a54;
+  --accent-bright: #256b3a;
+  --art-key: #2f7443;
+  --art-on-key: #fff;
+  --art-fill: var(--art-key);
+  --title-bar: #dcebd0;
+  --stem: #7fa06e;
+  --bark: #8a6a48;
+}
 
 :root[data-art-style="legacy"], .art-sample[data-art-style="legacy"] {
   --font: Tahoma, Arial, Dotum, '돋움', sans-serif;
@@ -208,6 +330,35 @@
   --art-title: var(--bg-sunken); --art-title-text: var(--accent-bright);
   --art-icon: polygon(0 0,40% 0,40% 20%,65% 20%,65% 40%,90% 40%,90% 60%,65% 60%,65% 80%,40% 80%,40% 100%,0 100%);
 }
+:root[data-art-style="metal"], .art-sample[data-art-style="metal"] {
+  --font: 'Wanted Sans Variable', 'Wanted Sans', 'Malgun Gothic', system-ui, sans-serif;
+  --font-num: 'Bahnschrift', 'Wanted Sans Variable', system-ui, sans-serif;
+  --radius: 6px; --radius-sm: 4px; --radius-xs: 3px;
+  /* The logo's double outline: a light edge, a thin inner line, then the plate. */
+  --shadow: inset 0 0 0 1px var(--rim), inset 0 2px 0 var(--shine), 3px 4px 7px -3px #0009;
+  --art-title: linear-gradient(110deg, transparent 72%, var(--shine) 72% 76%, transparent 76% 78%, var(--shine) 78% 79%, transparent 79%), var(--title-bar);
+  --art-title-text: var(--text-primary);
+  --art-icon: polygon(0 0, 34% 0, 50% 56%, 66% 0, 100% 0, 66% 100%, 34% 100%);
+}
+:root[data-art-style="note"], .art-sample[data-art-style="note"] {
+  --font: 'Gaegu Note', 'Malgun Gothic', sans-serif; --font-num: var(--font);
+  /* Bound on the left, worn corners on the right. The slash radius wobbles like a box drawn by hand. */
+  --radius: 3px 10px 10px 3px; --radius-sm: 255px 15px 225px 15px / 15px 225px 15px 255px; --radius-xs: 2px;
+  --shadow: 2px 3px 0 -1px var(--bg-card), 2px 3px 0 0 var(--border-color), 4px 6px 0 -1px var(--bg-card), 4px 6px 0 0 var(--border-color);
+  --highlighter: linear-gradient(transparent 52%, var(--marker) 52% 92%, transparent 92%);
+  --art-title: none; --art-title-text: var(--text-primary);
+  --art-icon: polygon(72% 0, 100% 28%, 34% 94%, 0 100%, 6% 66%);
+}
+:root[data-art-style="nature"], .art-sample[data-art-style="nature"] {
+  --font: 'Pretendard Variable', 'Malgun Gothic', system-ui, sans-serif; --font-num: var(--font);
+  --font-title: 'Gowun Batang', 'Batang', serif;
+  /* Two rounded corners facing two points: a leaf. */
+  --radius: 4px 24px 4px 24px; --radius-sm: 3px 14px 3px 14px; --radius-xs: 2px 8px 2px 8px;
+  --shadow: 0 6px 16px -9px #0a2412b0;
+  --art-title: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 34'%3E%3Cg opacity='.55'%3E%3Cpath fill='%234e9a62' d='M15 25c-1-4 4-8 9-7c-1 3-5 7-9 7zM15 25c4 0 7 5 9 8c-6 1-10-4-9-8zM31 24c-1-5 4-10 11-10c-1 5-6 10-11 10zM31 24c5 0 10 5 13 9c-8 2-13-3-13-9zM48 22c-2-6 4-11 12-12c-1 6-6 11-12 12zM48 22c5-2 12 4 15 8c-8 3-14-2-15-8zM65 19c-1-6 5-11 12-11c-1 5-6 11-12 11zM65 19c5-2 12 3 16 6c-8 4-15 0-16-6zM83 16c-1-5 5-10 12-9c-2 4-7 9-12 9zM83 16c5-2 11 3 14 6c-7 3-13-1-14-6zM101 14c0-4 5-7 10-6c-1 3-6 6-10 6zM101 14c4-1 9 2 11 4c-5 3-10 0-11-4zM121 14c0-3 3-4 6-3c-1 2-4 3-6 3zM121 14c2-1 4 1 6 3c-4 1-6-1-6-3zM126 14c3-3 8-1 11 1c-4 2-9 2-11-1z'/%3E%3Cg fill='none' stroke='%234e9a62' stroke-linecap='round'%3E%3Cpath d='M4 24C40 30 80 10 126 14' stroke-width='1.6'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") right 10px center / auto 80% no-repeat, var(--title-bar);
+  --art-title-text: var(--text-primary);
+  --art-icon: polygon(46% 100%, 46% 60%, 20% 53%, 0 22%, 32% 24%, 50% 46%, 62% 14%, 100% 0, 92% 38%, 56% 58%, 56% 100%);
+}
 
 /* Options. Only the samples carry the unselected theme's tokens. */
 .art-picker { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
@@ -243,6 +394,15 @@
   --art-title: transparent; --art-icon: circle(45%); --shadow: none; --font: system-ui, sans-serif; --font-num: 'Orbitron', sans-serif;
 }
 .art-sample[data-art-style="fable"] { font: 700 12px/13px var(--font); letter-spacing: 0; }
+.art-sample[data-art-style="metal"] em { background: var(--chrome); }
+.art-sample[data-art-style="note"] {
+  --art-title: linear-gradient(transparent 52%, var(--marker) 52% 92%, transparent 92%) 0 0 / 68% 100% no-repeat;
+  padding-left: 17px; font: 700 11px/1.2 var(--font); letter-spacing: 0;
+  background-image: linear-gradient(var(--margin-line), var(--margin-line));
+  background-position: 11px 0; background-size: 1px 100%; background-repeat: no-repeat;
+}
+.art-sample[data-art-style="nature"] { --radius: 3px 14px 3px 14px; }
+.art-sample[data-art-style="nature"] .art-sample-head { font-family: var(--font-title); }
 :root[data-theme="light"] .art-sample[data-art-style="vibe"] { --bg-card: #fff; --text-primary: #111827; --border-color: #c5ced8; --art-key: #9333ea; --art-title-text: #7e22ce; }
 
 /* Shared parts fall back to sky blue, which belongs to CLEAR. The others tint them with their own accent.
@@ -254,8 +414,9 @@
   --tint-line: color-mix(in srgb, var(--accent-bright) 45%, var(--bg-card));
   --tint-base: var(--bg-sunken);
 }
-/* The floor tab's navy greys read as blue on these grey, green and brown themes. */
-:root:is([data-art-style="legacy"], [data-art-style="wild"], [data-art-style="rise"]) .floor-scope {
+/* The floor tab's navy greys read as blue on these grey, green, brown and paper themes. */
+:root:is([data-art-style="legacy"], [data-art-style="wild"], [data-art-style="rise"],
+  [data-art-style="metal"], [data-art-style="note"], [data-art-style="nature"]) .floor-scope {
   & .grid-cell:is(.grid-header, .grid-row-label) { background-color: color-mix(in srgb, var(--accent-bright) 16%, var(--bg-sunken)); color: var(--text-primary); }
   & .grid-cell[style*="#334155"] { background-color: var(--bg-sunken) !important; color: var(--text-dim); }
   & .bg-slate-800:where(:not(button:hover)) { background-color: var(--bg-sunken); }
@@ -349,7 +510,7 @@
   }
 }
 
-/* Directory strips, stage rails, bevels, tablet modules and pixel frames. */
+/* Directory strips, stage rails, bevels, tablet modules, pixel frames, chrome plates, ruled pages and leaves. */
 :root[data-art-style="legacy"] {
   & .card { padding: 11px; margin-bottom: 8px; }
   & :is(.card-head, .card > h2, .collapsible-header) { border-bottom: 2px solid var(--title-edge); }
@@ -441,6 +602,91 @@
   & .tier-track { border: 1px solid var(--border-color); }
   & :is(.tab-btn, .subtab-btn) { transition-timing-function: steps(2,end); }
 }
+:root[data-art-style="metal"] {
+  --art-active: var(--chrome); --art-action: var(--chrome);
+  --art-card-top: color-mix(in srgb, var(--border-color) 55%, var(--text-secondary));
+  /* Brushed grain over the logo's own light-dark-light sweep. */
+  --art-backdrop: repeating-linear-gradient(90deg, #ffffff08 0 1px, transparent 1px 2px, #0000000f 2px 3px, transparent 3px 5px),
+    linear-gradient(color-mix(in srgb, var(--bg-main) 88%, white), var(--bg-main) 46%, color-mix(in srgb, var(--bg-main) 88%, black) 52%, color-mix(in srgb, var(--bg-main) 93%, white));
+  &[data-art-style] header {
+    background: var(--title-bar); border-bottom: 3px solid;
+    border-image: linear-gradient(90deg, #5a5a5a, #cfcfcf 16%, #6a6a6a 34%, #ececec 52%, #747474 70%, #bdbdbd 86%, #5a5a5a) 1;
+  }
+  & .card { background-image: linear-gradient(color-mix(in srgb, var(--shine) 40%, transparent), transparent 70px); }
+  & :is(.card-head, .card > h2, .collapsible-header, .sec h2) { border: 1px solid var(--border-color); box-shadow: inset 0 1px var(--shine); }
+  & :is(.tabs, .subtabs, .seg) { box-shadow: inset 0 1px 3px #0006; }
+  & :is(.tab-btn.active, .subtab-btn.active, .primary, .queue-rank-next, .seg input:checked + span) { text-shadow: var(--engrave); }
+  & :is(.secondary, .file-btn, .btn-link) { background: var(--plate); }
+  & button:active:not(:disabled) { filter: brightness(.9); }
+  & .queue-rank-next { --art-key: var(--chrome); border-radius: var(--radius-xs); }
+  /* On and off are both grey here, so the knob changes with the track. */
+  & input:checked + .slider { background: var(--art-key); }
+  & input:checked + .slider:before { background: var(--art-on-key); }
+  & .scan-flow li[data-state="active"] > span { background: var(--chrome); color: var(--art-on-key); padding: 2px 5px; border-radius: var(--radius-xs); }
+}
+:root[data-art-style="note"] {
+  --art-heading-pad: 2px 0 7px;
+  --art-action: var(--art-fill); --art-action-text: #fff;
+  --graph: color-mix(in srgb, var(--rule) 60%, var(--bg-main));
+  --art-backdrop: linear-gradient(var(--graph) 1px, transparent 1px) 0 0 / 100% 22px,
+    linear-gradient(90deg, var(--graph) 1px, transparent 1px) 0 0 / 22px 100%, var(--bg-main);
+  /* Gaegu's spaces are wide. Saved images live outside these and keep their own spacing. */
+  & :is(header, .subtab-nav, [data-tab-panel], .vmh-tooltip), &.vmh-overlay body { letter-spacing: 0; word-spacing: -.14em; }
+  & :is(button, input, select, textarea) { word-spacing: inherit; }
+  &[data-art-style] header { border-bottom: 3px double var(--margin-line); }
+  /* Red margin rule, and punched holes that show the desk where there is room for them. */
+  & .card {
+    padding-left: 28px;
+    background-image: linear-gradient(var(--margin-line), var(--margin-line));
+    background-position: 14px 0; background-size: 1px 100%; background-repeat: no-repeat;
+  }
+  @media (min-width: 601px) {
+    & .card {
+      padding-left: 46px;
+      background-image: linear-gradient(var(--margin-line), var(--margin-line)),
+        radial-gradient(circle at 15px 50%, var(--bg-main) 4px, var(--border-color) 4.5px 5px, transparent 5.6px);
+      background-position: 32px 0, 0 0; background-size: 1px 100%, 30px 34px; background-repeat: no-repeat, no-repeat space;
+    }
+  }
+  /* Headings are run over with a highlighter, only as far as the words go. */
+  & :is(.card > h2, .sec h2) { --art-title: var(--highlighter); --art-heading-pad: 2px 10px 5px 2px; width: fit-content; max-width: 100%; border-bottom: 0; }
+  & :is(.card-head h2, .collapsible-header h2) { background: var(--highlighter); padding: 0 8px 0 2px; }
+  & .help-section h3 { width: fit-content; padding: 0 8px 2px 2px; border-bottom: 0; background: var(--highlighter); color: var(--text-primary); }
+  /* Text sits on its own rules: every line is one rule tall, whatever it contains. */
+  & :is(.help-list, .guide-text, .option-desc) {
+    line-height: 26px; background: linear-gradient(transparent 21px, var(--rule) 21px 22px, transparent 22px) 0 0 / 100% 26px;
+  }
+  & .help-list :is(li, ul) { margin-block: 0; }
+  & :is(.help-list, .guide-text) code { line-height: 1; }
+  & :is(.primary, .secondary, .file-btn, .btn-link) { border-width: 1.5px; }
+  & :is(.secondary, .file-btn, .btn-link) { background: var(--bg-card); }
+  /* The next players are circled in red pen. */
+  & .queue-rank-next {
+    --art-key: transparent; --art-on-key: var(--red-pen);
+    border: 2px solid var(--red-pen); border-radius: 50% 44% 52% 46% / 46% 54% 44% 56%;
+  }
+  & .scan-flow li > span { padding: 0 6px; border: 1.5px solid currentColor; border-radius: 50% 44% 52% 46% / 46% 54% 44% 56%; }
+  & .pg-dropzone { border: 1.5px dashed var(--text-dim); }
+  /* Charts and jackets keep straight edges. */
+  & :is(.tier-track, .tier-fill, .pg-bar, .pg-quiz-stage, .pg-hero, .pg-pt-tierstat-row, #log-container,
+    .floor-scope .track-row, .floor-scope .jacket-area) { --radius-sm: 3px; }
+}
+:root[data-art-style="nature"] {
+  --art-backdrop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 330'%3E%3Cg opacity='.3'%3E%3Cpath fill='%234e9a62' d='M33 300c-15-3-27-26-24-46c12 10 25 30 24 46zM33 300c9-12 35-15 49-16c-11 20-34 23-49 16zM44 272c-18-4-33-32-29-56c15 12 30 36 29 56zM44 272c10-16 41-21 58-24c-12 25-40 31-58 24zM55 242c-20-5-36-37-30-64c17 15 32 42 30 64zM55 242c10-18 45-25 64-29c-13 29-43 37-64 29zM67 212c-21-8-35-42-26-70c16 17 30 47 26 70zM67 212c11-19 47-27 67-32c-13 31-45 40-67 32zM81 180c-20-9-30-44-18-71c13 18 24 49 18 71zM81 180c11-18 47-26 67-30c-14 30-46 39-67 30zM98 148c-17-10-23-44-9-67c11 18 17 48 9 67zM98 148c10-17 44-22 63-25c-14 27-44 34-63 25zM118 116c-13-11-13-40 1-59c7 17 9 43-1 59zM118 116c11-14 40-17 56-19c-13 23-39 27-56 19zM144 84c-9-10-5-33 8-45c3 13 1 34-8 45zM144 84c9-11 32-12 45-13c-12 18-32 20-45 13zM176 52c-5-8 0-22 10-29c0 9-3 23-10 29zM176 52c6-7 22-6 30-7c-8 12-22 12-30 7zM190 40c2-13 21-27 35-30c-4 16-21 29-35 30zM102 306c-6-9-2-26 9-35c2 11-1 27-9 35zM102 306c11-3 26 6 35 12c-16 6-30-1-35-12zM129 292c-7-12 0-34 15-44c2 14-3 34-15 44zM129 292c14-5 34 6 45 13c-19 9-38 0-45-13zM157 278c-7-14 3-38 21-47c0 16-7 38-21 47zM157 278c15-6 37 7 50 14c-21 10-42 0-50-14zM186 265c-6-14 6-37 26-44c-2 16-12 36-26 44zM186 265c14-5 37 7 50 14c-22 11-42 1-50-14zM215 254c-3-13 10-32 28-37c-3 14-14 32-28 37zM215 254c13-5 34 6 45 12c-19 10-38 1-45-12zM247 244c-2-10 10-23 24-25c-3 10-13 23-24 25zM247 244c10-3 25 5 34 10c-15 7-29 0-34-10zM279 237c0-7 9-14 17-14c-3 6-10 13-17 14zM279 237c6-2 16 3 21 6c-9 4-18 0-21-6zM290 235c6-8 22-9 32-5c-9 8-23 10-32 5z'/%3E%3Cg fill='none' stroke='%234e9a62' stroke-linecap='round'%3E%3Cpath d='M20 330C60 250 70 140 190 40' stroke-width='4'/%3E%3Cpath d='M60 330C130 290 200 250 290 235' stroke-width='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") left -24px bottom -18px / 360px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 330'%3E%3Cg opacity='.3' transform='rotate(180 160 165)'%3E%3Cpath fill='%234e9a62' d='M33 300c-15-3-27-26-24-46c12 10 25 30 24 46zM33 300c9-12 35-15 49-16c-11 20-34 23-49 16zM44 272c-18-4-33-32-29-56c15 12 30 36 29 56zM44 272c10-16 41-21 58-24c-12 25-40 31-58 24zM55 242c-20-5-36-37-30-64c17 15 32 42 30 64zM55 242c10-18 45-25 64-29c-13 29-43 37-64 29zM67 212c-21-8-35-42-26-70c16 17 30 47 26 70zM67 212c11-19 47-27 67-32c-13 31-45 40-67 32zM81 180c-20-9-30-44-18-71c13 18 24 49 18 71zM81 180c11-18 47-26 67-30c-14 30-46 39-67 30zM98 148c-17-10-23-44-9-67c11 18 17 48 9 67zM98 148c10-17 44-22 63-25c-14 27-44 34-63 25zM118 116c-13-11-13-40 1-59c7 17 9 43-1 59zM118 116c11-14 40-17 56-19c-13 23-39 27-56 19zM144 84c-9-10-5-33 8-45c3 13 1 34-8 45zM144 84c9-11 32-12 45-13c-12 18-32 20-45 13zM176 52c-5-8 0-22 10-29c0 9-3 23-10 29zM176 52c6-7 22-6 30-7c-8 12-22 12-30 7zM190 40c2-13 21-27 35-30c-4 16-21 29-35 30zM102 306c-6-9-2-26 9-35c2 11-1 27-9 35zM102 306c11-3 26 6 35 12c-16 6-30-1-35-12zM129 292c-7-12 0-34 15-44c2 14-3 34-15 44zM129 292c14-5 34 6 45 13c-19 9-38 0-45-13zM157 278c-7-14 3-38 21-47c0 16-7 38-21 47zM157 278c15-6 37 7 50 14c-21 10-42 0-50-14zM186 265c-6-14 6-37 26-44c-2 16-12 36-26 44zM186 265c14-5 37 7 50 14c-22 11-42 1-50-14zM215 254c-3-13 10-32 28-37c-3 14-14 32-28 37zM215 254c13-5 34 6 45 12c-19 10-38 1-45-12zM247 244c-2-10 10-23 24-25c-3 10-13 23-24 25zM247 244c10-3 25 5 34 10c-15 7-29 0-34-10zM279 237c0-7 9-14 17-14c-3 6-10 13-17 14zM279 237c6-2 16 3 21 6c-9 4-18 0-21-6zM290 235c6-8 22-9 32-5c-9 8-23 10-32 5z'/%3E%3Cg fill='none' stroke='%234e9a62' stroke-linecap='round'%3E%3Cpath d='M20 330C60 250 70 140 190 40' stroke-width='4'/%3E%3Cpath d='M60 330C130 290 200 250 290 235' stroke-width='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") right -30px top 64px / 330px no-repeat,
+    linear-gradient(var(--bg-sunken), var(--bg-main) 60%);
+  /* The popup packs its cells right up to the corners. */
+  &.vmh-overlay { --radius: 2px 10px 2px 10px; }
+  &[data-art-style] header { border-bottom: 3px solid var(--bark); }
+  & :is(header h1, .tab-btn, .subtab-btn, .card h2, .card-head h2, .collapsible-header h2, .help-section h3, .sec h2) { font-family: var(--font-title); }
+  & :is(.card-head, .card > h2, .collapsible-header, .sec h2) { border-bottom: 2px solid var(--stem); }
+  & .help-section h3 { border-bottom: 2px solid var(--stem); }
+  & .help-list li::marker { color: var(--stem); }
+  & .queue-rank-next { border-radius: 2px 12px 2px 12px; }
+  & .scan-flow li > span { padding: 2px 8px; border-radius: 2px 10px 2px 10px; background: var(--bg-sunken); color: var(--accent-bright); }
+  & .scan-flow li[data-state="active"] > span { background: var(--art-key); color: var(--art-on-key); }
+  & .pg-dropzone { background: var(--bg-sunken); border-color: var(--stem); }
+}
 :root.vmh-overlay[data-art-style]:not([data-art-style="vibe"]) {
   & body { color: var(--text-primary); background: var(--bg-main); font-family: var(--font); }
   & .sec { background: var(--bg-card); padding: .28em; border: 1px solid var(--border-color); border-radius: var(--radius); }
@@ -455,8 +701,9 @@
   & .grid > div { border-radius: var(--radius-xs); }
 }
 /* These number fonts run wide: a smaller floor leaves room for four-letter tags. */
-:root.vmh-overlay:is([data-art-style="legacy"], [data-art-style="wild"], [data-art-style="rise"]) .grid .cell {
-  &:not(.nofloor) .val { font-size: 1.12rem; }
+:root.vmh-overlay:is([data-art-style="legacy"], [data-art-style="wild"], [data-art-style="rise"]) .grid .cell:not(.nofloor) .val { font-size: 1.12rem; }
+:root.vmh-overlay:is([data-art-style="legacy"], [data-art-style="wild"], [data-art-style="rise"],
+  [data-art-style="metal"], [data-art-style="note"], [data-art-style="nature"]) .grid .cell {
   &.nofloor { background: var(--bg-sunken); color: var(--text-dim); }
   :root:not([data-theme="light"]) &.none { background: color-mix(in srgb, var(--bg-sunken) 55%, var(--bg-main)); color: var(--border-color); }
 }

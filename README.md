@@ -36,7 +36,7 @@ python helper.py
 - **성과 스캔** — 컬렉션 MUSIC DATA 화면을 한 곡씩 넘기며 최고 점수·MAX 콤보를 읽어(자켓으로 곡 식별, 숫자는 글자 모양 비교) V-ARCHIVE에 오른 기록만 올립니다. 애매한 곡은 검토 후 올립니다.
 - **자동 방장 봇** — 방장 자리에서 다음 순서에게 방장을 넘기고 레디·채팅·방 다시 만들기를 보조합니다 (옵션, 기본 꺼짐)
 - **놀이터** — 닮은 자켓 찾기 · 태그 채보 맞추기 · 동티어 표본 비교 기반 내 체감 서열표
-- 다크 / 라이트 테마 전환과 아트스타일 6종, 전체 초기화, LocalStorage 기반 데이터 저장
+- 다크 / 라이트 테마 전환과 아트스타일 9종, 전체 초기화, LocalStorage 기반 데이터 저장
 - 클라이언트 기반 — `helper.py`(`helper_win.py`·`helper_tray.py`·`helper_server.py`)는 파일 서빙과 키 입력·클립보드·업로드 중계만 합니다 (127.0.0.1에서만 열림)
 
 ---
@@ -46,7 +46,7 @@ python helper.py
 - **HTML / CSS / JavaScript (Vanilla)**
 - **로컬 스토리지(LocalStorage)** 기반 상태 저장  
 - 외부 프레임워크 없음
-- FABLE 아트스타일 글꼴: [갈무리(Galmuri)](https://github.com/quiple/galmuri) — SIL OFL 1.1
+- 아트스타일 글꼴: FABLE [갈무리(Galmuri)](https://github.com/quiple/galmuri) · NOTE [개구(Gaegu)](https://fonts.google.com/specimen/Gaegu) · NATURE [고운바탕(Gowun Batang)](https://github.com/yangheeryu/Gowun-Batang) — 모두 SIL OFL 1.1
 
 ---
 

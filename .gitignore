@@ -4,6 +4,8 @@
 # 페이지
 !/index.html
 !/floor.html
+!/logo-mark.png
+!/favicon.png
 !/styles/
 /styles/*
 !/styles/*.css
