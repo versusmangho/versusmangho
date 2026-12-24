@@ -4,11 +4,13 @@
 # 페이지
 !/index.html
 !/floor.html
-!/logo-mark.png
 !/favicon.png
 !/styles/
 /styles/*
 !/styles/*.css
+!/logos/
+/logos/*
+!/logos/*.webp
 
 # 스크립트
 !/tier-chart.js

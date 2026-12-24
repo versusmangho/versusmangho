@@ -49,7 +49,25 @@ header h1 {
   letter-spacing: -0.025em;
   color: var(--accent-bright);
 }
-header .brand-logo { flex: none; width: auto; height: 28px; }
+/* 로고는 아트스타일마다 색과 질감이 다르다. 고른 스타일의 그림 하나만 내려받는다. */
+header .brand-logo {
+  --logo-h: 32px;
+  flex: none;
+  width: calc(var(--logo-h) * 1.68);
+  height: var(--logo-h);
+  background: url('../logos/vibe.webp') center / contain no-repeat;
+}
+:root[data-art-style="legacy"] .brand-logo { background-image: url('../logos/legacy.webp'); }
+:root[data-art-style="wild"] .brand-logo { background-image: url('../logos/wild.webp'); }
+:root[data-art-style="rise"] .brand-logo { background-image: url('../logos/rise.webp'); }
+:root[data-art-style="clear"] .brand-logo { background-image: url('../logos/clear.webp'); }
+:root[data-art-style="metal"] .brand-logo { background-image: url('../logos/metal.webp'); }
+:root[data-art-style="note"] .brand-logo { background-image: url('../logos/note-dark.webp'); }
+:root[data-theme="light"][data-art-style="note"] .brand-logo { background-image: url('../logos/note.webp'); }
+/* 도트 그림은 원래 크기(52×32) 그대로여야 뭉개지지 않는다. */
+:root[data-art-style="fable"] .brand-logo { --logo-h: 32px; width: 52px; background-image: url('../logos/fable.webp'); image-rendering: pixelated; }
+/* 새싹이 글자 위로 솟은 만큼만 키우고, 위쪽 여백으로 올려 글자 줄을 맞춘다. */
+:root[data-art-style="nature"] .brand-logo { height: calc(var(--logo-h) * 1.27); margin-top: calc(var(--logo-h) * -.27); background-image: url('../logos/nature.webp'); }
 header .tabs {
   display: flex;
   gap: 4px;
@@ -413,7 +431,7 @@ h2 .help-tip { font-size: 12px; width: 17px; height: 17px; padding: 0; font-weig
   header .tabs { gap: 3px; padding: 3px; }
   .tab-btn { padding: 0 10px; font-size: 0.78rem; }
   header h1 { font-size: 15px; gap: 7px; }
-  header .brand-logo { height: 22px; }
+  header .brand-logo { --logo-h: 24px; }
   header .header-right { gap: 6px; }
   header #round-info { display: none; }
   .capture-controls { flex-direction: column; align-items: flex-end; gap: 3px; }
