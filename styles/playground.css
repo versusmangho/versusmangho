@@ -538,9 +538,9 @@ input.pg-pt-search[type="text"] { flex: 0 0 auto; height: 34px; padding: 0 10px;
   text-align: left; word-break: keep-all; overflow-wrap: break-word;
 }
 .fn-mast { display: flex; align-items: center; gap: 12px; padding: 18px 36px 16px; }
-.fn-logo { display: block; width: 67px; height: 40px; }
-.fn-brand { font-size: 30px; font-weight: 900; line-height: 1.2; color: #0e1013; }
-.fn-mast-date { margin-left: auto; font-size: 14px; line-height: 1.4; color: #666c75; }
+.fn-logo { display: block; flex: none; width: 67px; height: 40px; }
+.fn-brand { min-width: 0; font-size: 30px; font-weight: 900; line-height: 1.2; color: #0e1013; }
+.fn-mast-date { flex: none; margin-left: auto; font-size: 14px; line-height: 1.4; color: #666c75; }
 .fn-nav { display: flex; gap: 30px; padding: 0 36px; background: #17191e; }
 .fn-nav-item { padding: 9px 0 7px; border-bottom: 4px solid #17191e; font-size: 16px; font-weight: 500; line-height: 1.5; color: #b7bcc4; }
 .fn-nav-item.is-on { border-bottom-color: #a874ea; font-weight: 800; color: #ffffff; }

@@ -1,22 +1,24 @@
 /* 놀이터 서브 3: 가짜 뉴스 만들기 (VMH.Playground.FakeNews).
    글·이미지·댓글을 받아 뉴스 기사 화면처럼 그리고 PNG로 내보낸다.
-   매체명·로고·기사 끝 안내 문구는 가짜임을 알 수 있도록 고정이며 편집 칸을 두지 않는다. */
+   로고와 기사 끝 안내 문구는 가짜임을 알 수 있도록 고정하고 편집 칸을 두지 않는다. 문구 속 매체 이름만 입력한 뉴스 이름을 따른다. */
 (function (global) {
     'use strict';
 
     global.VMH = global.VMH || {};
     global.VMH.Playground = global.VMH.Playground || {};
 
-    const BRAND = '버망뉴스';
+    const DEFAULT_OUTLET = '버망뉴스';
     const LOGO_SRC = 'logos/vibe.webp';   // 아트스타일과 무관하게 고정
-    const DISCLAIMER = `저작권자 ⓒ ${BRAND}. 이 기사는 재미로 만든 가짜 뉴스이며 사실이 아닙니다.`;
+    const disclaimer = outlet => `저작권자 ⓒ ${outlet}. 이 기사는 재미로 만든 가짜 뉴스이며 사실이 아닙니다.`;
     const CATEGORIES = ['종합', '사회', '경제', '연예', '스포츠', '게임'];
     const DEFAULT_CATEGORY = '게임';
 
-    // DJMAX 시리즈 등장인물 (RESPECT 메인 캐릭터와 수록곡 BGA 인물)
+    // DJMAX RESPECT V 캐릭터. 나무위키 'DJMAX RESPECT/캐릭터'에 독립 항목이나 단독 문서가 있는 인물 중에서 고른다.
     const REPORTERS = [
-        '엘 클리어', '엘 페일', '플레이', '레나', '다인', '리룰르', '프레이야', '카밀리아', '마린',
-        '가야', '안지영', '스이', '테오', '로페', '달리', '도로시', '요한', '조커'
+        '엘 클리어', '엘 페일', '플레이', '레나', '다인',
+        '가야', '안지영', '타이포스', '저지먼트', '서버', '리미트',
+        '프레이야', '카밀리아', '리룰르', '요르문간드',
+        '마린', '달리', '로페', '에라', '셜리', '스이'
     ];
 
     const STORAGE_KEY = 'fakeNewsDraftV1';
@@ -66,7 +68,7 @@
         const d = raw && typeof raw === 'object' ? raw : {};
         return {
             category: CATEGORIES.includes(d.category) ? d.category : DEFAULT_CATEGORY,
-            title: text(d.title), sub: text(d.sub), body: text(d.body), caption: text(d.caption),
+            outlet: text(d.outlet), title: text(d.title), sub: text(d.sub), body: text(d.body), caption: text(d.caption),
             stamp: formatStamp(d.stamp) ? d.stamp : nowStamp(),
             reporter: REPORTERS.includes(d.reporter) ? d.reporter : pickReporter(),
             comments: (Array.isArray(d.comments) ? d.comments : []).map(c => ({
@@ -89,7 +91,7 @@
     const SHEET_HTML = `
         <div class="fn-mast">
             <img class="fn-logo" src="${LOGO_SRC}" width="67" height="40" alt="" />
-            <span class="fn-brand">${BRAND}</span>
+            <span class="fn-brand"></span>
             <span class="fn-mast-date"></span>
         </div>
         <div class="fn-nav"></div>
@@ -107,7 +109,7 @@
                 <div class="fn-caption"></div>
             </div>
             <div class="fn-body"></div>
-            <div class="fn-copy">${esc(DISCLAIMER)}</div>
+            <div class="fn-copy"></div>
         </div>
         <div class="fn-comments" hidden></div>`;
 
@@ -136,7 +138,10 @@
         const q = sel => sheet.querySelector(sel);
         const stamp = formatStamp(draft.stamp);
         const total = countComments(draft.comments);
+        const outlet = draft.outlet.trim() || DEFAULT_OUTLET;
 
+        q('.fn-brand').textContent = outlet;
+        q('.fn-copy').textContent = disclaimer(outlet);
         q('.fn-mast-date').textContent = stamp ? stamp.mast : '';
         q('.fn-nav').innerHTML = CATEGORIES
             .map(c => `<span class="fn-nav-item${c === draft.category ? ' is-on' : ''}">${esc(c)}</span>`).join('');
@@ -437,7 +442,7 @@
                 setStatus(await shared.exportSheet(copy, {
                     mode,
                     isLight: true,
-                    filenamePrefix: BRAND,
+                    filenamePrefix: '놀이터_가짜뉴스',
                     dj: title.slice(0, 24),
                     maxTallFor2x: 7000
                 }));

@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="styles/tier.css?v=20261224-r10" />
   <link rel="stylesheet" href="styles/scan.css?v=20261224-r11" />
   <link rel="stylesheet" href="styles/bot.css?v=20261222-r9" />
-  <link rel="stylesheet" href="styles/playground.css?v=20261224-r10" />
+  <link rel="stylesheet" href="styles/playground.css?v=20261224-r11" />
   <link rel="stylesheet" href="styles/themes.css?v=20261224-r18" />
   <link id="art-stylesheet" rel="stylesheet" href="styles/art-styles.css?v=20261224-art19" />
 </head>
@@ -510,7 +510,7 @@
 <!-- ── 놀이터 탭 ─────────────────
      1) 닮은 자켓 찾기: 이미지를 정사각형으로 크롭해 가장 닮은 DJMAX 자켓과 해밍 일치도(0~100%) 표시
      2) 태그 채보 맞추기: V-ARCHIVE + 로페봇 태그 3개 이상인 SC 채보 5지선다 퀴즈
-     3) 가짜 뉴스 만들기: 글·이미지·댓글을 버망뉴스 기사 화면으로 그려 이미지로 저장
+     3) 가짜 뉴스 만들기: 글·이미지·댓글을 뉴스 기사 화면으로 그려 이미지로 저장
      결과는 모두 html2canvas로 PNG 저장·클립보드 복사 가능. 로직은 playground/*.js. -->
 <div data-tab-panel="playground" hidden>
   <nav class="subtab-nav" aria-label="놀이터 세부 탭">
@@ -596,10 +596,11 @@
       <div id="pg-quiz-stage" class="pg-quiz-stage"></div>
     </div>
 
-    <!-- ── 서브 3: 가짜 뉴스 만들기 (매체명·로고는 버망뉴스 고정) ── -->
+    <!-- ── 서브 3: 가짜 뉴스 만들기 (로고와 기사 끝 안내 문구는 고정) ── -->
     <div id="pg-panel-fakenews" hidden>
       <div class="fn-layout">
         <div id="fn-form" class="fn-form">
+          <label class="fn-field"><span>뉴스 이름</span><input type="text" data-field="outlet" maxlength="20" placeholder="버망뉴스" autocomplete="off" /></label>
           <div class="fn-form-row">
             <label class="fn-field"><span>분류</span><select id="fn-category" data-field="category"></select></label>
             <label class="fn-field"><span>입력 일시</span><input type="datetime-local" data-field="stamp" /></label>
@@ -950,7 +951,7 @@
     <ul class="help-list">
       <li><b>닮은 자켓 찾기:</b> 이미지를 올리면 정사각형으로 크롭해 전체 DJMAX 자켓 중 해밍 일치도가 가장 높은 곡을 찾아줍니다.</li>
       <li><b>태그 채보 맞추기:</b> V-ARCHIVE·로페봇 합산 태그가 3개 이상인 SC 채보를 보고 곡을 맞추는 5지선다 퀴즈입니다.</li>
-      <li><b>가짜 뉴스 만들기:</b> 글과 이미지, 댓글을 넣으면 <b>버망뉴스</b> 기사 화면으로 만들어 줍니다. 기자 이름은 DJMAX 등장인물 중에서 무작위로 정해지며 <b>리롤</b>로 바꿀 수 있습니다. 매체 이름과 로고, 기사 끝의 가짜 뉴스 안내는 바꿀 수 없습니다. 쓰던 글과 댓글은 브라우저에 저장되지만 이미지는 새로고침하면 다시 올려야 합니다.</li>
+      <li><b>가짜 뉴스 만들기:</b> 글과 이미지, 댓글을 넣으면 뉴스 기사 화면으로 만들어 줍니다. 뉴스 이름은 바꿀 수 있고, 비워 두면 <b>버망뉴스</b>로 나옵니다. 기자 이름은 DJMAX 등장인물 중에서 무작위로 정해지며 <b>리롤</b>로 바꿀 수 있습니다. 로고와 기사 끝의 가짜 뉴스 안내는 바꿀 수 없습니다. 쓰던 글과 댓글은 브라우저에 저장되지만 이미지는 새로고침하면 다시 올려야 합니다.</li>
     </ul>
   </section>
 
@@ -1039,7 +1040,7 @@
 <script src="playground/tag-quiz.js?v=20261220-r8"></script>
 <script src="playground/perceived-tier-calc.js?v=20261221-r5"></script>
 <script src="playground/perceived-tier.js?v=20261221-r7"></script>
-<script src="playground/fake-news.js?v=20261224-r1"></script>
+<script src="playground/fake-news.js?v=20261224-r2"></script>
 <script src="playground/app.js?v=20261224-r8"></script>
 </body>
 </html>
