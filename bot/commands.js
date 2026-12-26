@@ -118,7 +118,7 @@
     }
 
     function cmdHelpText() {
-        return '명령어: !순서 · !정보 1~8 · !곡(!층수) · !티어 · !추천 · !레디 · !도움말';
+        return '명령어 목록: 순서 · 정보 1~8 · 곡(층수) · 티어 · 추천 · 레디 · 도움말';
     }
 
     function buildCmdReply(cmd, arg, frm, W, H, marks, inVersus) {
@@ -132,21 +132,35 @@
     }
 
     function sameChatLine(a, b) {
-        return !!a && !!b && a.cmd === b.cmd && a.arg === b.arg && Room.chatSigDist(a.sig, b.sig) <= D.CHAT_SIG_SAME;
+        if (!a || !b) return false;
+        if (a.cmd && b.cmd && (a.cmd !== b.cmd || a.arg !== b.arg)) return false;
+        return Room.chatSigDist(a.sig, b.sig) <= D.CHAT_SIG_SAME;
     }
 
     function diffNewChatLines(prev, cur) {
         if (!cur.length) return [];
         if (!prev.length) return cur;
         const maxOv = Math.min(prev.length, cur.length);
-        for (let ov = maxOv; ov >= 1; ov--) {
+        // 1차: 2줄 이상 완전 일치 오버랩 탐색
+        for (let ov = maxOv; ov >= 2; ov--) {
             let match = true;
             for (let i = 0; i < ov; i++) {
                 if (!sameChatLine(prev[prev.length - ov + i], cur[i])) { match = false; break; }
             }
             if (match) return cur.slice(ov);
         }
-        return cur;
+        // 2차: 배경 애니메이션·채팅창 밝기 변화로 한 줄만 흔들린 경우 3줄 이상에서 1줄 오차를 허용한다
+        for (let ov = maxOv; ov >= 3; ov--) {
+            let misses = 0;
+            for (let i = 0; i < ov; i++) {
+                if (!sameChatLine(prev[prev.length - ov + i], cur[i]) && ++misses > 1) break;
+            }
+            if (misses <= 1) return cur.slice(ov);
+        }
+        // 3차: 1줄 완전 일치 (채팅이 1줄뿐이거나 1줄만 겹치는 경우)
+        if (sameChatLine(prev[prev.length - 1], cur[0])) return cur.slice(1);
+        // 기존 목록과 전혀 겹치지 않으면 페이드 복귀·화면 변화로 보고 옛 명령어 재실행을 막는다
+        return [];
     }
 
     function resetBotFlags() {
@@ -170,9 +184,18 @@
         const chat = reader(frm, W, H, { tail: 6 });
         const seedKey = isVersus ? 'vsChatSeeded' : 'chatSeeded';
         const prevKey = isVersus ? 'vsChatPrev' : 'chatPrev';
+        const quietKey = isVersus ? 'vsChatQuietUntil' : 'chatQuietUntil';
         if (!state[seedKey] || (!isVersus && back)) {
             state[prevKey] = chat.lines;
             state[seedKey] = true;
+            return false;
+        }
+        // 채팅창이 페이드아웃 등으로 일시 비어 보이면 이전 베이스라인을 유지한다
+        if (!chat.lines.length) return false;
+        const now = Date.now();
+        // 봇이 방금 채팅을 보낸 직후에는 봇 메시지가 베이스라인에 흡수될 때까지 트리거하지 않는다
+        if (now < (state[quietKey] || 0)) {
+            state[prevKey] = chat.lines;
             return false;
         }
         const added = diffNewChatLines(state[prevKey], chat.lines);
@@ -182,7 +205,6 @@
             if (line.cmd) latest = line;
         }
         if (!latest || !D.ready()) return false;
-        const now = Date.now();
         const cd = latest.cmd === 'ready' ? D.CMD_READY_COOLDOWN_MS : D.CMD_COOLDOWN_MS;
         if (now - state.cmdAt < cd) return false;
         state.cmdAt = now;

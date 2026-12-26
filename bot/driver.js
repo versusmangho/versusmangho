@@ -47,6 +47,7 @@
     const CMD_COOLDOWN_MS = 4000;
     const CMD_READY_COOLDOWN_MS = 2000;
     const CHAT_SIG_SAME = 12;
+    const CHAT_QUIET_MS = 1500;
 
     // 역할별 상태 그룹
     const groups = {
@@ -57,7 +58,7 @@
         restart: { disbandStreak: 0, restartDone: false, restartPending: false, restartTries: 0, restartRetryAt: 0, restartSubmitted: false, restartLabel: '' },
         ask:     { askPending: false, askTries: 0, askRetryAt: 0 },
         problem: { problemPending: false, problemRetryAt: 0, problemSentAt: 0 },
-        chat:    { chatSeeded: false, chatPrev: [], vsChatSeeded: false, vsChatPrev: [], cmdAt: 0 },
+        chat:    { chatSeeded: false, chatPrev: [], chatQuietUntil: 0, vsChatSeeded: false, vsChatPrev: [], vsChatQuietUntil: 0, cmdAt: 0 },
         versus:  { vsStreak: 0, songDone: false, lastSongText: '' },
         cache:   { lastSeats: null, lastYouRow: -1, lastTier: null }
     };
@@ -138,8 +139,10 @@
         groups.problem.problemPending = false;
         groups.chat.chatSeeded = false;
         groups.chat.chatPrev = [];
+        groups.chat.chatQuietUntil = 0;
         groups.chat.vsChatSeeded = false;
         groups.chat.vsChatPrev = [];
+        groups.chat.vsChatQuietUntil = 0;
     }
 
     function assertWork() {
@@ -246,6 +249,9 @@
         const g = await frame();
         if (!g || !chat.open(g.frame, g.W, g.H)) stop('전송 직전 채팅칸이 닫혔습니다');
         await key('enter');
+        const until = Date.now() + CHAT_QUIET_MS;
+        if (chat === LOBBY_CHAT) groups.chat.chatQuietUntil = until;
+        else if (chat === VERSUS_CHAT) groups.chat.vsChatQuietUntil = until;
     }
 
     // ── 준비 검사 및 직렬 실행기 ─────────────────
@@ -325,7 +331,7 @@
         VS_TICKS, READY_TICKS, DISBAND_TICKS, LIST_TRIES, CLEAR_ROUNDS, CLEAR_KEYS,
         BUSY_FPS, IDLE_FPS, FOCUS_RETRY_MS, SETTLE_MAX_MS, READY_RETRY_MS,
         HANDOFF_RETRY_MS, ASK_RETRY_MS, ASK_TRIES, RESTART_RETRY_MS, RESTART_TRIES,
-        HELPER_PROBE_MS, CMD_COOLDOWN_MS, CMD_READY_COOLDOWN_MS, CHAT_SIG_SAME,
+        HELPER_PROBE_MS, CMD_COOLDOWN_MS, CMD_READY_COOLDOWN_MS, CHAT_SIG_SAME, CHAT_QUIET_MS,
         LOBBY_CHAT, VERSUS_CHAT,
         loadOpts, saveOpts,
         helperInfo, helperLaunching, helperCall, helperCheck, helperInvalidate,
