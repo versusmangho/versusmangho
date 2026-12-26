@@ -17,10 +17,16 @@
 
     const autoCap = {
         lastKey: null, pendingKey: null, pendingCount: 0, markPendingKey: null, statusHold: 0,
+        banPickVerifying: false,
         genCandId: null, genSince: 0, genShownId: null,
         genLastSeenAt: 0, genMisses: 0, genPaused: false, genSwitchId: null, genSwitchTicks: 0,
         modeSwitchKey: null, modeSwitchCount: 0
     };
+    let banPickVerifyRun = 0;
+
+    const sleep = (ms) => (global.VMH.ScreenCapture?.sleep
+        ? global.VMH.ScreenCapture.sleep(ms)
+        : new Promise(r => setTimeout(r, ms)));
 
     const actions = {
         setMode: null,
@@ -82,7 +88,15 @@
         return autoCap.modeSwitchCount >= 2;
     }
 
+    function cancelBanPickVerify() {
+        banPickVerifyRun++;
+        autoCap.banPickVerifying = false;
+        autoCap.pendingKey = null;
+        autoCap.pendingCount = 0;
+    }
+
     function resetOnModeChange() {
+        cancelBanPickVerify();
         autoCap.genCandId = null;
         resetModeSwitchProbe();
         updateUI();
@@ -148,8 +162,6 @@
                     if (advanceModeSwitchProbe('versus:' + vKey)) {
                         resetModeSwitchProbe();
                         actions.setMode?.('versus');
-                        autoCap.pendingKey = vKey;
-                        autoCap.pendingCount = State.AUTO_STABLE_TICKS - 1;
                         await onFrame(frame, W, H);
                         return;
                     }
@@ -199,10 +211,72 @@
         autoCap.statusHold = Date.now() + 8000;
     }
 
+    async function commitBanPick(key, frame, W, H, work) {
+        global.VMH.Tabs?.follow('floor');
+        const img = await global.VMH.ScreenCapture.frameToImage(frame, W, H);
+        if (!State.isWorkCurrent(work) || State.getMode() !== 'versus' || State.isProcessing || !global.VMH.CaptureHub.receiving('floor')) {
+            URL.revokeObjectURL(img.src);
+            return;
+        }
+        autoCap.lastKey = key;
+        autoCap.pendingKey = null;
+        autoCap.pendingCount = 0;
+        actions.analyzeScreenshot?.(img);
+        setAutoStatus(`● 밴픽 화면 인식됨 (${new Date().toLocaleTimeString('ko-KR')})`, 'hit');
+        autoCap.statusHold = Date.now() + 8000;
+        autoCap.markPendingKey = null;
+    }
+
+    async function verifyBanPick(key, work) {
+        const runId = ++banPickVerifyRun;
+        autoCap.banPickVerifying = true;
+        autoCap.pendingKey = key;
+        autoCap.pendingCount = 1;
+        const need = State.AUTO_STABLE_TICKS;
+        const intervalMs = State.AUTO_VERIFY_INTERVAL_MS || 300;
+        const isAlive = () => runId === banPickVerifyRun
+            && State.isWorkCurrent(work)
+            && State.getMode() === 'versus'
+            && !State.isProcessing
+            && global.VMH.CaptureHub.receiving('floor');
+
+        try {
+            if (!autoCap.statusHold || Date.now() > autoCap.statusHold) {
+                setAutoStatus(`● 밴픽 화면 확인 중… (1/${need})${autoAreaNote()}`, 'live');
+            }
+            let lastGrab = null;
+            while (autoCap.pendingCount < need) {
+                await sleep(intervalMs);
+                if (!isAlive()) return;
+                const grabbed = await global.VMH.CaptureHub.grab();
+                if (!isAlive() || !grabbed || grabbed.stale) return;
+                const { slots, okCount } = Vision.readVersusBanPick(grabbed.frame, grabbed.W, grabbed.H);
+                const nextKey = okCount >= State.AUTO_MIN_CONFIDENT ? slots.map(s => s.id).join(',') : null;
+                if (nextKey !== key) return;
+                autoCap.pendingCount++;
+                lastGrab = grabbed;
+                if (autoCap.pendingCount < need && (!autoCap.statusHold || Date.now() > autoCap.statusHold)) {
+                    setAutoStatus(`● 밴픽 화면 확인 중… (${autoCap.pendingCount}/${need})${autoAreaNote()}`, 'live');
+                }
+            }
+            if (!isAlive() || !lastGrab) return;
+            await commitBanPick(key, lastGrab.frame, lastGrab.W, lastGrab.H, work);
+        } catch (e) {
+            console.error('[AutoCapture]', e);
+        } finally {
+            if (runId === banPickVerifyRun) {
+                autoCap.banPickVerifying = false;
+                autoCap.pendingKey = null;
+                autoCap.pendingCount = 0;
+            }
+        }
+    }
+
     async function onFrame(frame, W, H, info) {
         if (info && info.stale) {
+            cancelBanPickVerify();
             Object.assign(autoCap, {
-                pendingKey: null, pendingCount: 0, markPendingKey: null,
+                markPendingKey: null,
                 genCandId: null, genSince: 0, modeSwitchKey: null, modeSwitchCount: 0
             });
             Vision.clearSigHistory();
@@ -213,6 +287,7 @@
         const work = State.workContext();
         try {
             if (State.isSoloMode()) { await generalAutoTick(frame, W, H); return; }
+            if (autoCap.banPickVerifying) return;
 
             const { slots, okCount } = Vision.readVersusBanPick(frame, W, H);
             if (okCount < State.AUTO_MIN_CONFIDENT) {
@@ -244,20 +319,13 @@
 
             const key = slots.map(s => s.id).join(',');
             if (key === autoCap.lastKey) { global.VMH.Tabs?.follow('floor'); return; }
-            if (key === autoCap.pendingKey) autoCap.pendingCount++; else { autoCap.pendingKey = key; autoCap.pendingCount = 1; }
-            if (autoCap.pendingCount < State.AUTO_STABLE_TICKS) return;
-            global.VMH.Tabs?.follow('floor');
-
-            const img = await global.VMH.ScreenCapture.frameToImage(frame, W, H);
-            if (!State.isWorkCurrent(work) || State.getMode() !== 'versus' || State.isProcessing || !global.VMH.CaptureHub.receiving('floor')) {
-                URL.revokeObjectURL(img.src);
+            if (typeof global.VMH.CaptureHub?.grab === 'function') {
+                verifyBanPick(key, work);
                 return;
             }
-            autoCap.lastKey = key;
-            actions.analyzeScreenshot?.(img);
-            setAutoStatus(`● 밴픽 화면 인식됨 (${new Date().toLocaleTimeString('ko-KR')})`, 'hit');
-            autoCap.statusHold = Date.now() + 8000;
-            autoCap.markPendingKey = null;
+            if (key === autoCap.pendingKey) autoCap.pendingCount++; else { autoCap.pendingKey = key; autoCap.pendingCount = 1; }
+            if (autoCap.pendingCount < State.AUTO_STABLE_TICKS) return;
+            await commitBanPick(key, frame, W, H, work);
         } catch (e) {
             console.error('[AutoCapture]', e);
         }
@@ -276,8 +344,9 @@
         Hub.onChange(() => {
             State.bumpWork();
             if (!Hub.receiving('floor')) {
+                cancelBanPickVerify();
                 Object.assign(autoCap, {
-                    lastKey: null, pendingKey: null, pendingCount: 0, markPendingKey: null,
+                    lastKey: null, markPendingKey: null,
                     genCandId: null, genShownId: null, modeSwitchKey: null, modeSwitchCount: 0
                 });
                 Vision.clearSigHistory();
