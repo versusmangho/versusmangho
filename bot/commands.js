@@ -131,10 +131,30 @@
         return null;
     }
 
+    function lineSigDist(a, b) {
+        let best = Room.chatSigDist(a.sig, b.sig);
+        if (best <= D.CHAT_SIG_SAME) return best;
+        if (b.sigs) {
+            for (let i = 0; i < b.sigs.length; i++) {
+                const d = Room.chatSigDist(a.sig, b.sigs[i]);
+                if (d < best) best = d;
+                if (best <= D.CHAT_SIG_SAME) return best;
+            }
+        }
+        if (a.sigs) {
+            for (let i = 0; i < a.sigs.length; i++) {
+                const d = Room.chatSigDist(a.sigs[i], b.sig);
+                if (d < best) best = d;
+                if (best <= D.CHAT_SIG_SAME) return best;
+            }
+        }
+        return best;
+    }
+
     function sameChatLine(a, b) {
         if (!a || !b) return false;
         if (a.cmd && b.cmd && (a.cmd !== b.cmd || a.arg !== b.arg)) return false;
-        return Room.chatSigDist(a.sig, b.sig) <= D.CHAT_SIG_SAME;
+        return lineSigDist(a, b) <= D.CHAT_SIG_SAME;
     }
 
     function diffNewChatLines(prev, cur) {
